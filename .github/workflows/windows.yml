@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   # Java modules in the bundled runtime: those found by jdeps plus ones loaded at run time
@@ -19,6 +19,8 @@ env:
 
 jobs:
   windows:
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     runs-on: windows-latest
     steps:
       # Actions on Node.js 24 (Node.js 20 in GitHub Actions is deprecated)
@@ -29,6 +31,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Проверка правил хранения релизов
+        run: python -m unittest discover -s .github/scripts -p 'test_*.py'
 
       - name: Тесты и сборка app.jar
         shell: bash
@@ -94,19 +99,38 @@ jobs:
           name: CollectionsApp-${{ steps.v.outputs.version }}-windows
           path: dist/*.zip
 
+  release:
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Tiolius/collections-app'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: stable-release-publication
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.windows.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: CollectionsApp-${{ needs.windows.outputs.version }}-windows
+          path: dist
+
       # Release notes: an English block, then a Russian one (like README)
       - name: Релиз
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver="${{ steps.v.outputs.version }}"
+          ver="$VERSION"
           if gh release view "v$ver" > /dev/null 2>&1; then
             echo "Релиз v$ver уже есть — новая версия в pom.xml не задана"
             exit 0
           fi
-          gh release create "v$ver" dist/*.zip --target "${{ github.sha }}" --title "Collections App $ver" --notes "$(cat <<'EOF'
+          gh release create "v$ver" "dist/CollectionsApp-$ver-windows.zip" --target "${{ github.sha }}" --title "Collections App $ver" --notes "$(cat <<'EOF'
           ## English
 
           Windows program: unpack the archive and run CollectionsApp.exe — the application opens in a new browser window (http://localhost:47321; if the port is used by another program — on a free port), and the program icon appears next to the clock. To stop it, choose "Exit" in the icon menu. The log is in the logs folder next to CollectionsApp.exe.
@@ -120,3 +144,4 @@ jobs:
           Данные (база и картинки) хранятся в папке data рядом с CollectionsApp.exe. Обновление: распакуйте новый архив поверх старой папки — папка data останется.
           EOF
           )"
+          python .github/scripts/retain_releases.py "v$ver" "dist/CollectionsApp-$ver-windows.zip" --apply
