@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS items (
     collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
     name TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS item_isbns (
+    item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    isbn TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS item_isbns_number ON item_isbns(isbn);
 CREATE INDEX IF NOT EXISTS items_collection ON items (collection_id);
 
 -- Item field values: field — kind_fields.id of the item's collection type. value without a declared type: numbers

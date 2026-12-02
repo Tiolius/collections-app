@@ -379,6 +379,7 @@
     <!-- --rows — how many rows before "Description" (it stretches to the bottom of the window); "Old-Games.ru" — a row after it -->
     <!-- --rows and the after-desc class are set by the script from the item's fields -->
     <div class="form">
+      <input autocomplete="off" type="hidden" name="isbn" th:if="${isbn}" th:value="${isbn}">
       <input type="hidden" name="view" th:value="${view}">
       <input type="hidden" name="q" th:if="${q != null}" th:value="${q}">
       <label for="d-name" th:text="#{field.name} + ' *'">Название *</label>
@@ -567,6 +568,22 @@
         e.preventDefault();
         open(JSON.parse(a.closest('[data-item]').dataset.item));
       });
+    });
+    var draft = $('isbn-draft');
+    if (draft) draft.addEventListener('click', function () {
+      var book = draft.dataset;
+      var lines = ['author', 'year', 'publisher'].filter(function (key) { return book[key]; })
+        .map(function (key) { return book[key + 'Label'] + ': ' + book[key]; });
+      open({ name: book.name, description: lines.join('\n') }, dlg.dataset.cid);
+      var cover = $('isbn-cover');
+      if (cover) {
+        var parts = cover.src.split(','), mime = parts[0].slice(5, -7);
+        var bytes = Uint8Array.from(atob(parts[1]), function (ch) { return ch.charCodeAt(0); });
+        var files = new DataTransfer();
+        files.items.add(new File([bytes], 'cover.' + mime.split('/')[1], {type: mime}));
+        $('d-file-0').files = files.files;
+        $('d-file-0').dispatchEvent(new Event('change'));
+      }
     });
     // "New item" — an empty window
     document.querySelectorAll('a.new-item').forEach(function (a) {

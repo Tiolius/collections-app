@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Controller
 public class WebController {
 
+    private final OpenLibrary books;
     private final Repo repo;
     private final LoginGuard guard;
     private final Remember remember;
@@ -36,13 +37,14 @@ public class WebController {
     private final XlsxImport xlsxImport;
     private final XlsxExport xlsxExport;
 
-    public WebController(Repo repo, LoginGuard guard, Remember remember, ImageImport images, CacheClear cacheClear, OldGames oldGames,
+    public WebController(OpenLibrary books, Repo repo, LoginGuard guard, Remember remember, ImageImport images, CacheClear cacheClear, OldGames oldGames,
                          Backup backup, Updates updates, XlsxImport xlsxImport, XlsxExport xlsxExport) {
         this.remember = remember;
         this.xlsxImport = xlsxImport;
         this.xlsxExport = xlsxExport;
         this.backup = backup;
         this.updates = updates;
+        this.books = books;
         this.repo = repo;
         this.guard = guard;
         this.images = images;
@@ -974,6 +976,34 @@ public class WebController {
      * There are no item pages — an item is created and changed in the item window. Old addresses (bookmarks, opening in a new
      * tab) lead to the collection with the remembered list view; the script opens the window by the new=1 / open=<id> parameter.
      */
+    @GetMapping("/collections/{cid}/isbn")
+    public String isbn(@SessionAttribute("uid") long uid, @PathVariable long cid,
+                       @RequestParam(required = false) String number, Model m) {
+        Entry c = repo.collection(uid, cid);
+        Kind kind = repo.kindByName(uid, c.kind());
+        if (kind == null || !"books".equals(kind.profile())) throw Fail.notFound();
+        m.addAttribute("c", c);
+        m.addAttribute("kindJson", kindJson(kind));
+        if (number == null) return "isbn";
+        String isbn = OpenLibrary.normalize(number);
+        m.addAttribute("number", number);
+        if (isbn == null) {
+            m.addAttribute("notice", "isbn.invalid");
+            return "isbn";
+        }
+        m.addAttribute("isbn", isbn);
+        m.addAttribute("matches", repo.isbnMatches(uid, isbn));
+        try {
+            var edition = books.find(isbn);
+            m.addAttribute("edition", edition);
+            if (edition == null) m.addAttribute("notice", "isbn.missing");
+        } catch (java.io.IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            m.addAttribute("notice", "isbn.offline");
+        }
+        return "isbn";
+    }
+
     @GetMapping("/collections/{cid}/items/new")
     public String newItemForm(@SessionAttribute("uid") long uid, @PathVariable long cid) {
         repo.collection(uid, cid); // someone else's — 404
@@ -989,6 +1019,13 @@ public class WebController {
         Entry c = repo.collection(uid, cid);
         long id = repo.createItem(cid);
         repo.saveItem(uid, id, c.kind(), form, newImages(files), Set.of());
+        String number = req.getParameter("isbn");
+        if (number != null && !number.isBlank()) {
+            String isbn = OpenLibrary.normalize(number);
+            Kind kind = repo.kindByName(uid, c.kind());
+            if (isbn == null || kind == null || !"books".equals(kind.profile())) throw Fail.badRequest("isbn.invalid");
+            repo.setIsbn(id, isbn);
+        }
         saveCustoms(id, req);
         return "redirect:" + collectionUrl(cid, view);
     }
