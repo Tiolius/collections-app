@@ -25,7 +25,8 @@ Runs as a Windows program (no Docker, no Java installation needed) or in Docker.
 Data (database and pictures) is stored in the `data` folder next to `CollectionsApp.exe`.
 The application is available only from this computer.
 
-- **Update** — unpack the new archive over the old folder (first choose "Exit" in the icon menu): the `data` folder stays.
+- **Update** — as an administrator, open Settings → About, choose “Install” for the new version and confirm the restart. The portable app verifies the stable release ZIP before closing. Only `CollectionsApp.exe`, `app` and `runtime` are replaced. The first upgrade from a version without this button still requires manual extraction after exiting.
+- **Recovery** — if the program does not reopen, inspect `.collections-update-*/update.log` beside the executable. With the app stopped, restore any saved components from the newest update folder’s `previous` directory to their original locations. Keep `data` in place. After verifying the update, you may delete that update folder.
 - **Moving data from Docker** — stop the Docker version (`stop.bat`) and copy the `data` folder from the project folder to the `CollectionsApp` folder (next to `CollectionsApp.exe`).
 - **Backup** — "Settings" → "Backup" (administrator only): "Download backup" saves a zip with all data (database and pictures), "Restore" loads such a zip back — for example, into a new installation.
 - **Updates** — every 12 hours the application checks the latest release on GitHub; if there is a new version, the administrator sees its number in the header (a link to the release page). To turn the check off, set the environment variable `UPDATES_ENABLED=false`.
@@ -109,7 +110,8 @@ For access from the internet:
 Данные (база и картинки) хранятся в папке `data` рядом с `CollectionsApp.exe`.
 Приложение доступно только с этого компьютера.
 
-- **Обновление** — распакуйте новый архив поверх старой папки (перед этим — «Выход» в меню значка у часов): папка `data` останется.
+- **Обновление** — администратор открывает «Настройки» → «О приложении», нажимает «Установить» рядом с новой версией и подтверждает перезапуск. Программа проверяет ZIP стабильного релиза до закрытия. Заменяются только `CollectionsApp.exe`, `app` и `runtime`. При первом переходе с версии без этой кнопки нужно выйти из программы и распаковать архив вручную.
+- **Восстановление** — если программа не открылась, проверьте `.collections-update-*/update.log` рядом с exe. При закрытом приложении верните сохранённые компоненты из `previous` последней папки обновления на прежние места. Оставьте папку `data` на месте. После проверки новой версии папку этого обновления можно удалить.
 - **Перенос данных из Docker** — остановите Docker-версию (`stop.bat`) и скопируйте папку `data` из папки проекта в папку `CollectionsApp` (рядом с `CollectionsApp.exe`).
 - **Резервная копия** — «Настройки» → «Резервная копия» (только администратор): «Скачать копию» сохраняет zip со всеми данными (база и картинки), «Восстановить» загружает такой zip обратно — например, в новой установке.
 - **Обновления** — приложение раз в 12 часов проверяет последний релиз на GitHub; если есть новая версия, администратор видит её номер в шапке (ссылка на страницу релиза). Отключить проверку — переменная окружения `UPDATES_ENABLED=false`.

@@ -33,6 +33,10 @@ public class Http {
         return client.send(request(url, headers), HttpResponse.BodyHandlers.ofString());
     }
 
+    HttpResponse<java.io.InputStream> download(String url) throws IOException, InterruptedException {
+        return client.send(request(url), HttpResponse.BodyHandlers.ofInputStream());
+    }
+
     /** Picture at the address or null: response not 200, not PNG/JPEG/GIF or larger than MAX_IMAGE_BYTES. */
     public byte[] image(String url) throws IOException, InterruptedException {
         HttpResponse<byte[]> r = client.send(request(url), HttpResponse.BodyHandlers.ofByteArray());

@@ -331,6 +331,28 @@ public class WebController {
         return "about";
     }
 
+    @PostMapping("/about/update")
+    public void installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version,
+                              HttpServletResponse response) throws java.io.IOException {
+        requireAdmin(uid);
+        try {
+            updates.prepareInstall(version);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw Fail.badRequest("update.installFailed");
+        } catch (java.io.IOException e) {
+            throw Fail.badRequest("update.installFailed");
+        }
+        try {
+            response.setContentType("text/plain;charset=UTF-8");
+            response.getWriter().println(I18n.t("update.restarting"));
+            response.flushBuffer();
+        } finally {
+            // Spring's JVM shutdown hook closes the database before the helper can replace the image.
+            Thread.ofPlatform().name("update-shutdown").start(() -> System.exit(0));
+        }
+    }
+
     // "Backup" tab (administrator only): all application data into a zip and restoring from it
 
     @GetMapping("/backup")

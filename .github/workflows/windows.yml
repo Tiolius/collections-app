@@ -52,6 +52,43 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist/CollectionsApp -DestinationPath "dist/CollectionsApp-${{ steps.v.outputs.version }}-windows.zip"
 
+      - name: Проверка установки и перезапуска Windows
+        shell: pwsh
+        env:
+          UPDATES_ENABLED: 'false'
+        run: |
+          $version = '${{ steps.v.outputs.version }}'
+          $zip = (Resolve-Path "dist/CollectionsApp-$version-windows.zip").Path
+          $dir = Join-Path $env:RUNNER_TEMP 'portable update smoke'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          $app = Join-Path $dir 'CollectionsApp'
+          $env:DATA_DIR = Join-Path $app 'data'
+          New-Item -ItemType Directory $env:DATA_DIR | Out-Null
+          Set-Content (Join-Path $env:DATA_DIR 'sentinel') 'user data'
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          & "$app/runtime/bin/java.exe" -cp "target/classes;target/test-classes" app.PortableUpdateSmoke $app $zip $hash $version
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the update' }
+          $deadline = (Get-Date).AddSeconds(90)
+          try {
+            do {
+              try {
+                $port = [int](Get-Content "$env:DATA_DIR/.lock" -ErrorAction Stop)
+                $result = Invoke-WebRequest "http://127.0.0.1:$port/login" -TimeoutSec 3
+                if ($result.Content.Contains('id="f-name"')) { break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            } while ((Get-Date) -lt $deadline)
+            if (!$result -or !$result.Content.Contains('id="f-name"')) {
+              Get-Content "$app/.collections-update-*/update.log"
+              throw 'The updated launcher did not serve its login page'
+            }
+            if ((Get-Content "$env:DATA_DIR/sentinel") -ne 'user data') { throw 'Personal data changed' }
+            if (!(Test-Path "$app/.collections-update-*/previous/CollectionsApp.exe")) { throw 'Missing recovery copy' }
+          } finally {
+            Get-Process CollectionsApp -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -eq "$app\CollectionsApp.exe" } | Stop-Process
+          }
+
       - uses: actions/upload-artifact@v6
         with:
           name: CollectionsApp-${{ steps.v.outputs.version }}-windows

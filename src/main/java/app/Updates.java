@@ -26,7 +26,55 @@ public class Updates {
     private static final Duration RETRY_AFTER = Duration.ofHours(1);
 
     /** Latest release: version (without "v") and release page. */
-    public record Release(String version, String url) {}
+    static final String API = "https://api.github.com/repos/Tiolius/collections-app/releases/latest";
+    static final String REPO = "https://github.com/Tiolius/collections-app";
+    public record Asset(String url, String digest, long size) {}
+    public record Release(String version, String url, Asset asset) {
+        public boolean installable() { return asset != null && PortableUpdate.home() != null; }
+    }
+
+    static Asset windowsAsset(JsonNode release, String version) {
+        if (!release.path("draft").isBoolean() || release.path("draft").asBoolean()
+                || !release.path("prerelease").isBoolean() || release.path("prerelease").asBoolean()
+                || !release.path("tag_name").asText().equals("v" + version)) return null;
+        String name = "CollectionsApp-" + version + "-windows.zip";
+        String url = REPO + "/releases/download/v" + version + "/" + name;
+        for (JsonNode a : release.path("assets")) {
+            long size = a.path("size").asLong();
+            String digest = a.path("digest").asText();
+            if (name.equals(a.path("name").asText()) && url.equals(a.path("browser_download_url").asText())
+                    && digest.matches("sha256:[a-f0-9]{64}") && size > 0 && size <= PortableUpdate.MAX_ZIP)
+                return new Asset(url, digest, size);
+        }
+        return null;
+    }
+
+    private final AtomicBoolean installing = new AtomicBoolean();
+
+    void prepareInstall(String version) throws java.io.IOException, InterruptedException {
+        Release r = available();
+        if (!enabled || r == null || !r.installable() || !r.version().equals(version) || !installing.compareAndSet(false, true))
+            throw new java.io.IOException("Update unavailable or already installing");
+        java.nio.file.Path work = null;
+        try {
+            var home = PortableUpdate.home();
+            var data = java.nio.file.Path.of(System.getProperty("DATA_DIR", System.getenv().getOrDefault("DATA_DIR", "data"))).toRealPath();
+            for (String part : PortableUpdate.PARTS)
+                if (data.startsWith(home.resolve(part).toRealPath())) throw new java.io.IOException("Data inside application files");
+            work = java.nio.file.Files.createTempDirectory(home, ".collections-update-");
+            var response = http.download(r.asset().url());
+            try (var body = response.body()) {
+                if (response.statusCode() != 200) throw new java.io.IOException("HTTP " + response.statusCode());
+                PortableUpdate.prepare(body, r.asset().size(), r.asset().digest(), version, work);
+            }
+            PortableUpdate.startHelper(work);
+        } catch (Exception e) {
+            installing.set(false);
+            if (work != null) try { PortableUpdate.discard(work); } catch (java.io.IOException cleanup) { e.addSuppressed(cleanup); }
+            log.warn("Could not prepare portable update", e);
+            throw e;
+        }
+    }
 
     @Value("${updates.enabled:true}")
     private boolean enabled;
@@ -89,7 +137,7 @@ public class Updates {
             JsonNode n = json.readTree(r.body());
             String tag = n.path("tag_name").asText("").replaceFirst("^[vV]", "");
             if (!tag.matches("\\d+(\\.\\d+)*")) throw new java.io.IOException("tag " + tag);
-            latest = new Release(tag, n.path("html_url").asText(""));
+            latest = new Release(tag, n.path("html_url").asText(""), API.equals(url) ? windowsAsset(n, tag) : null);
             failed = false;
             nextCheck = System.currentTimeMillis() + CHECK_EVERY.toMillis();
         } catch (Exception e) {
