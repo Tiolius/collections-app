@@ -1,0 +1,37 @@
+<!doctype html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{base :: head}"></head>
+<body>
+<header th:replace="~{base :: header}"></header>
+<main>
+  <a th:href="@{/collections/{id}(id=${c.id()})}" th:text="${c.name()}"></a>
+  <h2 th:text="#{isbn.add}"></h2>
+  <form autocomplete="off" method="get" class="bar">
+    <label for="number">ISBN-10 / ISBN-13</label>
+    <input autocomplete="off" required maxlength="32" id="number" name="number" th:value="${number}">
+    <button class="btn" th:text="#{isbn.find}"></button>
+  </form>
+  <p th:if="${notice}" role="status" th:text="${#messages.msg(notice)}"></p>
+  <section th:if="${isbn}">
+    <div th:unless="${matches.isEmpty()}">
+      <h3 th:text="#{isbn.matches}"></h3>
+      <p th:each="match : ${matches}">
+        <a th:href="@{/items/{id}/edit(id=${match.id()})}"
+           th:text="|${match.collection()} — ${match.name()}|"></a>
+      </p>
+    </div>
+    <div th:if="${edition}" class="form">
+      <h3 th:text="${edition.title()}"></h3>
+      <p th:each="value : ${ {edition.authors(), edition.year(), edition.publishers()} }"
+         th:if="${!value.isEmpty()}" th:text="${value}"></p>
+      <img th:if="${!edition.cover().isEmpty()}" id="isbn-cover" class="thumb" th:src="${edition.cover()}" th:alt="#{isbn.cover}">
+    </div>
+    <button type="button" class="btn" id="isbn-draft" th:data-isbn="${isbn}" th:data-name="${edition?.title()}"
+            th:data-author="${edition?.authors()}" th:data-year="${edition?.year()}" th:data-publisher="${edition?.publishers()}"
+            th:data-author-label="#{isbn.author}" th:data-year-label="#{isbn.year}" th:data-publisher-label="#{isbn.publisher}"
+            th:text="${!matches.isEmpty() ? #messages.msg('isbn.copy') : #messages.msg('isbn.review')}"></button>
+  </section>
+  <th:block th:replace="~{base :: itemDialog}"></th:block>
+</main>
+</body>
+</html>

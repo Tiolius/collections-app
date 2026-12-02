@@ -115,6 +115,20 @@ public class Repo {
     /** Play statuses of the initial game types (each type has its own list, configured in the type). */
     public static final List<String> GAME_STATUSES = List.of("Completed", "Unfinished");
 
+    record BookMatch(long id, String name, String collection) {}
+
+    List<BookMatch> isbnMatches(long uid, String isbn) {
+        return jdbc.query("""
+                SELECT i.id, i.name, c.name FROM item_isbns b JOIN items i ON i.id=b.item_id
+                JOIN collections c ON c.id=i.collection_id WHERE c.user_id=? AND b.isbn=?
+                ORDER BY c.name, i.id
+                """, (rs, n) -> new BookMatch(rs.getLong(1), rs.getString(2), rs.getString(3)), uid, isbn);
+    }
+
+    void setIsbn(long id, String isbn) {
+        jdbc.update("INSERT INTO item_isbns(item_id,isbn) VALUES (?,?)", id, isbn);
+    }
+
     private final JdbcTemplate jdbc;
     /** Item and collection pictures — content-addressed storage (ImageFiles). */
     private final ImageFiles files;

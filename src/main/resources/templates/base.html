@@ -154,7 +154,7 @@
       <!-- Search across all collections -->
       <a class="search" href="/search" th:title="#{search.title}" th:aria-label="#{search.title}"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="M796-121 533-384q-30 26-70 40.5T378-329q-108 0-183-75t-75-181q0-106 75-181t182-75q106 0 180.5 75T632-585q0 43-14 83t-42 75l264 262-44 44ZM377-389q81 0 138-57.5T572-585q0-81-57-138.5T377-781q-82 0-139.5 57.5T180-585q0 81 57.5 138.5T377-389Z"/></svg></a>
       <!-- New application version (Updates, administrator only): link to the release page -->
-      <a class="update" th:if="${update != null}" th:href="${update.url()}" target="_blank" rel="noopener"
+      <a class="update" th:if="${update != null}" th:href="${update.installable() ? '/about' : update.url()}" th:target="${update.installable() ? null : '_blank'}" rel="noopener"
          th:title="#{update.available(${update.version()})}"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="m740-76 113-113-21-21-77 77v-171h-30v171l-77-77-21 21L740-76ZM480-823 213-669l267 155 266-155-266-154ZM120-310v-340q0-16 7.88-29.79Q135.75-693.57 150-702l300-173q8-5 14.95-6.5 6.95-1.5 15-1.5t15.55 1.5Q503-880 510-875l300 173q14.25 8.43 22.13 22.21Q840-666 840-650v210h-60v-180L481-445 180-619v309l300 173v69L150-258q-14.25-8.43-22.12-22.21Q120-294 120-310ZM596-55.4q-56-55.4-56-134T596-324q56-56 134-56t134 55.87q56 55.86 56 135.13 0 78.43-56 133.72Q808 0 730 0T596-55.4ZM480-478Z"/></svg><span th:text="${update.version()}"></span></a>
       <span class="user" th:title="${currentUser.isAdmin() ? #messages.msg('role.admin') : #messages.msg('role.user')}">
         <svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Zm60-60h520v-34q0-16-9.5-30.5T707-306q-64-31-117-42.5T480-360q-57 0-111 11.5T252-306q-14 7-23 21.5t-9 30.5v34Zm324.5-346.5Q570-592 570-631t-25.5-64.5Q519-721 480-721t-64.5 25.5Q390-670 390-631t25.5 64.5Q441-541 480-541t64.5-25.5ZM480-631Zm0 411Z"/></svg>
@@ -379,6 +379,7 @@
     <!-- --rows — how many rows before "Description" (it stretches to the bottom of the window); "Old-Games.ru" — a row after it -->
     <!-- --rows and the after-desc class are set by the script from the item's fields -->
     <div class="form">
+      <input autocomplete="off" type="hidden" name="isbn" th:if="${isbn}" th:value="${isbn}">
       <input type="hidden" name="view" th:value="${view}">
       <input type="hidden" name="q" th:if="${q != null}" th:value="${q}">
       <label for="d-name" th:text="#{field.name} + ' *'">Название *</label>
@@ -567,6 +568,22 @@
         e.preventDefault();
         open(JSON.parse(a.closest('[data-item]').dataset.item));
       });
+    });
+    var draft = $('isbn-draft');
+    if (draft) draft.addEventListener('click', function () {
+      var book = draft.dataset;
+      var lines = ['author', 'year', 'publisher'].filter(function (key) { return book[key]; })
+        .map(function (key) { return book[key + 'Label'] + ': ' + book[key]; });
+      open({ name: book.name, description: lines.join('\n') }, dlg.dataset.cid);
+      var cover = $('isbn-cover');
+      if (cover) {
+        var parts = cover.src.split(','), mime = parts[0].slice(5, -7);
+        var bytes = Uint8Array.from(atob(parts[1]), function (ch) { return ch.charCodeAt(0); });
+        var files = new DataTransfer();
+        files.items.add(new File([bytes], 'cover.' + mime.split('/')[1], {type: mime}));
+        $('d-file-0').files = files.files;
+        $('d-file-0').dispatchEvent(new Event('change'));
+      }
     });
     // "New item" — an empty window
     document.querySelectorAll('a.new-item').forEach(function (a) {
