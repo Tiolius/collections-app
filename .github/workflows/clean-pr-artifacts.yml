@@ -1,0 +1,25 @@
+name: Очистка тестового Windows ZIP
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  cleanup:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Tiolius/collections-app'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Удалить проверенные сборки слитого PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/clean_pr_artifacts.py "$GITHUB_SHA" --apply
