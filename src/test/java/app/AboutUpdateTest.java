@@ -60,7 +60,12 @@ class AboutUpdateTest extends DbTest {
         var session = new MockHttpSession();
         session.setAttribute("uid", uid);
         session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
-        for (String state : new String[]{"latest", "unknown", "off", "failed", "available"}) {
+        when(updates.state()).thenReturn("latest");
+        String page = mvc.perform(get("/about").session(session).cookie(new Cookie("lang", lang)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("for=\"f-update\"", "id=\"f-update\" type=\"text\" readonly",
+                lang.equals("ru") ? "Установлена последняя версия" : "You have the latest version");
+        for (String state : new String[]{"unknown", "off", "failed", "available"}) {
             when(updates.state()).thenReturn(state);
             var release = state.equals("available") ? null : new Updates.Release("1.0.0", "https://example.org/old", null);
             when(updates.latest()).thenReturn(release);

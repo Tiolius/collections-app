@@ -75,15 +75,18 @@
       dlg.innerHTML = '<div class="modal-head"><span>' + T.confirm + '</span>'
         + '<button type="button" class="icon" data-cancel title="' + T.close + '" aria-label="' + T.close + '"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z"/></svg></button></div>'
         + '<div class="confirm-body"><span class="confirm-icon"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="M40-120 480-880l440 760H40Zm104-60h672L480-760 144-180Zm361.5-65.5Q517-257 517-274t-11.5-28.5Q494-314 477-314t-28.5 11.5Q437-291 437-274t11.5 28.5Q460-234 477-234t28.5-11.5ZM447-354h60v-224h-60v224Zm33-116Z"/></svg></span><p></p></div>'
-        + '<div class="dlg-foot"><button type="button" class="btn red" data-ok></button>'
-        + '<button type="button" class="btn light" data-cancel>' + T.cancel + '</button></div>';
+        + '<div class="dlg-foot"><button type="button" class="btn light" data-cancel>' + T.cancel + '</button>'
+        + '<button type="button" class="btn" data-ok></button></div>';
       document.body.appendChild(dlg);
       dlg.querySelectorAll('[data-cancel]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
       dlg.addEventListener('click', function (ev) { if (ev.target === dlg) dlg.close(); }); // click outside the window
       dlg.querySelector('[data-ok]').addEventListener('click', function () { dlg.close(); if (dlg.onOk) dlg.onOk(); });
     }
     dlg.querySelector('p').textContent = message;
-    dlg.querySelector('[data-ok]').textContent = okText || T.del;
+    var primary = form.dataset.confirmStyle === 'primary', ok = dlg.querySelector('[data-ok]');
+    ok.textContent = okText || T.del;
+    ok.classList.toggle('red', !primary);
+    dlg.querySelector('.confirm-icon').hidden = primary;
     dlg.onOk = function () {
       if (!btn) form.dataset.confirmed = '1';
       if (form.requestSubmit) form.requestSubmit(submitter); else form.submit();

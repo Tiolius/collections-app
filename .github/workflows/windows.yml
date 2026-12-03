@@ -1,7 +1,7 @@
 # Windows program: CollectionsApp.exe with bundled Java (jpackage), no Docker and no Java installation.
 # Built on GitHub Windows runners. On every push to main, if there is no release with the current version (pom.xml) yet,
 # a vX.Y.Z release with CollectionsApp-X.Y.Z-windows.zip is created. In a PR the archive is only built (build artifact).
-name: Программа для Windows
+name: Build Windows App
 
 on:
   push:

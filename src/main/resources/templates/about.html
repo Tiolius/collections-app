@@ -18,6 +18,11 @@
     <label for="f-date" th:text="#{about.date}">Дата обновления</label>
     <input autocomplete="off" id="f-date" type="text" readonly th:value="${appBuildDate}">
 
+    <th:block th:if="${updateState == 'latest'}">
+      <label for="f-update" th:text="#{about.updates}">Обновление</label>
+      <input autocomplete="off" id="f-update" type="text" readonly th:value="#{update.latest}">
+    </th:block>
+
     <!-- Updates: the latest release on GitHub (Updates) -->
     <th:block th:if="${updateState == 'available' and latestRelease != null}"
               th:with="canInstall=${currentUser.isAdmin() and latestRelease.installable()}">
@@ -26,7 +31,8 @@
         <div>
           <form autocomplete="off" method="post" action="/about/update"
                 th:if="${canInstall}"
-                th:data-confirm="#{update.confirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
+                th:data-confirm="#{update.confirm}" th:data-ok="#{update.confirmAction}" data-confirm-style="primary"
+                onsubmit="return appConfirm(event, this.dataset.confirm, this.dataset.ok)">
             <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
             <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
           </form>
