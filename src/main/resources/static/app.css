@@ -572,6 +572,7 @@ dialog.modal .confirm-body p { margin: 0; line-height: 1.5; overflow-wrap: anywh
 dialog.modal .confirm-icon { color: var(--red); flex-shrink: 0; }
 dialog.modal .confirm-icon .mi { width: 28px; height: 28px; }
 dialog.modal.confirm .dlg-foot { justify-content: flex-end; gap: 8px; }
+dialog.modal.confirm .dlg-foot > .btn { margin-left: 0; }
 .pic { display: block; cursor: pointer; }
 a.pic:not([href]) { cursor: default; }  /* a chosen, not yet saved file */
 /* Picture buttons — in a column to the right of it: replace, open, lower with a gap — delete */

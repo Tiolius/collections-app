@@ -1,4 +1,4 @@
-name: Очистка тестового Windows ZIP
+name: Clean Up Windows Test ZIPs
 
 on:
   push:
