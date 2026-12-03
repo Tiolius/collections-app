@@ -114,6 +114,7 @@
     });
   });
 </script>
+<meta name="collections-version" th:content="${@environment.getProperty('app.version')}">
 <!-- Styles — static/app.css; the version in the address: after an update the browser takes the new file, not the cached one -->
 <link rel="stylesheet" th:href="@{/app.css(v=${@environment.getProperty('app.version')})}">
 <script>

@@ -96,9 +96,11 @@ public final class PortableUpdate {
         try (var bytes = PortableUpdate.class.getResourceAsStream("PortableUpdate.class")) {
             Files.copy(Objects.requireNonNull(bytes), classes.resolve("PortableUpdate.class"));
         }
-        Process process = new ProcessBuilder(helper.resolve("bin/javaw.exe").toString(), "-cp", work.resolve("classes").toString(),
+        ProcessBuilder builder = new ProcessBuilder(helper.resolve("bin/javaw.exe").toString(), "-cp", work.resolve("classes").toString(),
                 PortableUpdate.class.getName(), Long.toString(ProcessHandle.current().pid()))
-                .directory(work.toFile()).redirectErrorStream(true).redirectOutput(work.resolve("update.log").toFile()).start();
+                .directory(work.toFile()).redirectErrorStream(true).redirectOutput(work.resolve("update.log").toFile());
+        builder.environment().put("COLLECTIONS_RESTART_PORT", System.getProperty("server.port", ""));
+        Process process = builder.start();
         for (int i = 0; i < 200 && process.isAlive(); i++) {
             if (Files.exists(work.resolve("ready"))) return;
             Thread.sleep(100);
@@ -114,7 +116,9 @@ public final class PortableUpdate {
         parent.onExit().get(120, java.util.concurrent.TimeUnit.SECONDS);
         install(work, () -> {
             Path home = work.getParent();
-            new ProcessBuilder(home.resolve(PARTS.getFirst()).toString()).directory(home.toFile()).start();
+            ProcessBuilder next = new ProcessBuilder(home.resolve(PARTS.getFirst()).toString()).directory(home.toFile());
+            next.environment().put("COLLECTIONS_UPDATE_FOLDER", work.getFileName().toString());
+            next.start();
             return null;
         });
     }
@@ -144,6 +148,28 @@ public final class PortableUpdate {
             }
             throw failure;
         }
+    }
+
+    /** Only the replacement launcher gets this exact directory name. Failed updates keep their backups. */
+    static void cleanupAfterRestart(Path home, String name) {
+        if (name == null || !name.matches("[.]collections-update-[0-9]+")) return;
+        Path work = home.resolve(name);
+        if (!Files.isDirectory(work, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(work.resolve("ready"), LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(work.resolve("previous/CollectionsApp.exe"), LinkOption.NOFOLLOW_LINKS)) return;
+        Thread.ofVirtual().name("update-cleanup").start(() -> {
+            // The helper JVM and virus scanners may briefly retain Windows file handles.
+            for (int attempt = 0; attempt < 30; attempt++) {
+                try {
+                    discard(work);
+                    return;
+                } catch (IOException e) {
+                    if (attempt == 29) System.getLogger("update-cleanup").log(System.Logger.Level.WARNING, work.toString(), e);
+                    try { Thread.sleep(1000); }
+                    catch (InterruptedException stopped) { Thread.currentThread().interrupt(); return; }
+                }
+            }
+        });
     }
 
     static void discard(Path work) throws IOException {

@@ -344,8 +344,7 @@ public class WebController {
             throw Fail.badRequest("update.installFailed");
         }
         try {
-            response.setContentType("text/plain;charset=UTF-8");
-            response.getWriter().println(I18n.t("update.restarting"));
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             response.flushBuffer();
         } finally {
             // Spring's JVM shutdown hook closes the database before the helper can replace the image.

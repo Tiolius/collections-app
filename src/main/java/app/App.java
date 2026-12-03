@@ -47,7 +47,7 @@ public class App {
                 return;
             }
             // Port 47321 is used by another program — start on a free port, without an error
-            port = freePort();
+            port = freePort(restartPort());
             System.setProperty("server.port", String.valueOf(port));
             DesktopApp.savePort(port);
             System.setProperty("logging.file.name", logFile(exe).getAbsolutePath());
@@ -73,7 +73,8 @@ public class App {
                 } catch (Throwable t) { // without graphics the application still works — just without the icon
                     org.slf4j.LoggerFactory.getLogger(App.class).warn("Tray icon is not available", t);
                 }
-                openBrowser();
+                PortableUpdate.cleanupAfterRestart(PortableUpdate.home(), System.getenv("COLLECTIONS_UPDATE_FOLDER"));
+                if (port != restartPort()) openBrowser();
             });
         }
         try {
@@ -118,8 +119,18 @@ public class App {
 
     /** DESKTOP_PORT if it is free, otherwise a free port chosen by the system. */
     static int freePort() {
-        try (java.net.ServerSocket s = new java.net.ServerSocket(DESKTOP_PORT, 1, java.net.InetAddress.getLoopbackAddress())) {
-            return DESKTOP_PORT;
+        return freePort(DESKTOP_PORT);
+    }
+
+    private static int restartPort() {
+        String value = System.getenv("COLLECTIONS_RESTART_PORT");
+        return value != null && value.matches("[1-9][0-9]{0,4}") ? Integer.parseInt(value) : 0;
+    }
+
+    private static int freePort(int requested) {
+        int preferred = requested > 0 && requested <= 65535 ? requested : DESKTOP_PORT;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(preferred, 1, java.net.InetAddress.getLoopbackAddress())) {
+            return preferred;
         } catch (java.io.IOException busy) {
             try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
                 return s.getLocalPort();

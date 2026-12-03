@@ -88,7 +88,9 @@ jobs:
               throw 'The updated launcher did not serve its login page'
             }
             if ((Get-Content "$env:DATA_DIR/sentinel") -ne 'user data') { throw 'Personal data changed' }
-            if (!(Test-Path "$app/.collections-update-*/previous/CollectionsApp.exe")) { throw 'Missing recovery copy' }
+            $cleanupDeadline = (Get-Date).AddSeconds(40)
+            while ((Test-Path "$app/.collections-update-*") -and (Get-Date) -lt $cleanupDeadline) { Start-Sleep 1 }
+            if (Test-Path "$app/.collections-update-*") { throw 'Update staging folder was not removed' }
           } finally {
             Get-Process CollectionsApp -ErrorAction SilentlyContinue |
               Where-Object { $_.Path -eq "$app\CollectionsApp.exe" } | Stop-Process
