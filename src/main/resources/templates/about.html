@@ -32,9 +32,10 @@
           <form autocomplete="off" method="post" action="/about/update"
                 th:if="${canInstall}"
                 th:data-confirm="#{update.confirm}" th:data-ok="#{update.confirmAction}" data-confirm-style="primary"
-                onsubmit="return appConfirm(event, this.dataset.confirm, this.dataset.ok)">
+                onsubmit="if (appConfirm(event, this.dataset.confirm, this.dataset.ok)) installUpdate(this); return false">
             <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
             <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
+            <span role="status" hidden th:data-wait="#{update.restarting}" th:data-failed="#{update.installFailed}" th:data-timeout="#{update.restartTimeout}"></span>
           </form>
           <a th:unless="${canInstall}" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
         </div>
@@ -45,5 +46,36 @@
     <div class="full muted" th:text="${'© ' + #strings.substring(appBuildDate, appBuildDate.length() - 4) + ' ' + appAuthor + '. Collections App'}"></div>
   </div>
 </main>
+<script>
+  async function installUpdate(form) {
+    var button = form.querySelector('button'), status = form.querySelector('[role=status]');
+    if (button.disabled) return;
+    button.disabled = true;
+    status.hidden = false;
+    try {
+      var response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(new FormData(form))});
+      if (!response.ok || response.redirected) throw new Error();
+    } catch (_) {
+      status.textContent = status.dataset.failed;
+      button.disabled = false;
+      return;
+    }
+    status.textContent = status.dataset.wait;
+    for (var attempt = 0; attempt < 90; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      try {
+        var page = await fetch('/login', {cache: 'no-store', signal: AbortSignal.timeout(3000)});
+        if (!page.ok) continue;
+        var doc = new DOMParser().parseFromString(await page.text(), 'text/html');
+        var version = doc.querySelector('meta[name="collections-version"]');
+        if (version && version.content === form.elements.version.value) {
+          location.replace('/about');
+          return;
+        }
+      } catch (_) { /* The server is restarting. */ }
+    }
+    status.textContent = status.dataset.timeout;
+  }
+</script>
 </body>
 </html>
