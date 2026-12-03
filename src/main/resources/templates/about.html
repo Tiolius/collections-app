@@ -5,7 +5,7 @@
 <header th:replace="~{base :: header}"></header>
 <main class="settings">
   <th:block th:replace="~{base :: settingsHead('about')}"></th:block>
-  <form autocomplete="off" class="form" onsubmit="return false">
+  <div class="form">
     <label for="f-version" th:text="#{about.version}">Версия</label>
     <input autocomplete="off" id="f-version" type="text" readonly th:value="${appVersion}">
 
@@ -21,7 +21,15 @@
     <!-- Updates: the latest release on GitHub (Updates) -->
     <label th:text="#{about.updates}">Обновления</label>
     <div th:switch="${updateState}">
-      <a th:case="'available'" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
+      <th:block th:case="'available'" th:with="canInstall=${currentUser.isAdmin() and latestRelease.installable()}">
+        <form autocomplete="off" method="post" action="/about/update"
+              th:if="${canInstall}"
+              th:data-confirm="#{update.confirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
+          <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
+          <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
+        </form>
+        <a th:unless="${canInstall}" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
+      </th:block>
       <span th:case="'latest'" th:text="#{update.latest}"></span>
       <span th:case="'failed'" class="muted" th:text="#{update.failed}"></span>
       <span th:case="'off'" class="muted" th:text="#{update.off}"></span>
@@ -30,13 +38,7 @@
 
     <!-- Year — from the update date (dd.mm.yyyy) -->
     <div class="full muted" th:text="${'© ' + #strings.substring(appBuildDate, appBuildDate.length() - 4) + ' ' + appAuthor + '. Collections App'}"></div>
-  </form>
-  <form autocomplete="off" method="post" action="/about/update"
-        th:if="${currentUser.isAdmin() and updateState == 'available' and latestRelease.installable()}"
-        th:data-confirm="#{update.confirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
-    <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
-    <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
-  </form>
+  </div>
 </main>
 </body>
 </html>

@@ -1,0 +1,55 @@
+package app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@AutoConfigureMockMvc
+class AboutUpdateTest extends DbTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean Updates updates;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ru", "en"})
+    void updateRowHasOneActionForTheUserAndInstallation(String lang) throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        var release = mock(Updates.Release.class);
+        when(release.version()).thenReturn("2.0.0");
+        when(release.url()).thenReturn("https://example.org/release");
+        when(updates.latest()).thenReturn(release);
+        when(updates.state()).thenReturn("available");
+        String install = lang.equals("ru") ? "Установить 2.0.0 и перезапустить" : "Install 2.0.0 and restart";
+        String manual = lang.equals("ru") ? "Скачать 2.0.0" : "Download 2.0.0";
+        for (boolean admin : new boolean[]{false, true}) {
+            if (admin) jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+            for (boolean portable : new boolean[]{false, true}) {
+                when(release.installable()).thenReturn(portable);
+                String html = mvc.perform(get("/about").session(session).cookie(new Cookie("lang", lang)))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                String card = html.substring(html.indexOf("id=\"f-version\""), html.indexOf("</main>"));
+                assertThat(card).containsOnlyOnce(admin && portable ? install : manual);
+                if (admin && portable) assertThat(card).contains("action=\"/about/update\"").doesNotContain(release.url(), manual);
+                else assertThat(card).contains(release.url()).doesNotContain("action=\"/about/update\"", install);
+            }
+            if (!admin) mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
+                    .andExpect(status().isForbidden());
+        }
+    }
+}
