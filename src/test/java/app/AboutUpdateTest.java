@@ -44,6 +44,7 @@ class AboutUpdateTest extends DbTest {
                 String html = mvc.perform(get("/about").session(session).cookie(new Cookie("lang", lang)))
                         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                 String card = html.substring(html.indexOf("id=\"f-version\""), html.indexOf("</main>"));
+                assertThat(card).containsOnlyOnce(lang.equals("ru") ? ">Обновление<" : ">Update<");
                 assertThat(card).containsOnlyOnce(admin && portable ? install : manual);
                 if (admin && portable) assertThat(card).contains("action=\"/about/update\"").doesNotContain(release.url(), manual);
                 else assertThat(card).contains(release.url()).doesNotContain("action=\"/about/update\"", install);
@@ -52,4 +53,28 @@ class AboutUpdateTest extends DbTest {
                     .andExpect(status().isForbidden());
         }
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"ru", "en"})
+    void hidesLabelAndActionsWithoutAnAvailableRelease(String lang) throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        for (String state : new String[]{"latest", "unknown", "off", "failed", "available"}) {
+            when(updates.state()).thenReturn(state);
+            var release = state.equals("available") ? null : new Updates.Release("1.0.0", "https://example.org/old", null);
+            when(updates.latest()).thenReturn(release);
+            assertRowHidden(session, lang);
+        }
+        when(updates.latest()).thenReturn(new Updates.Release("2.0.0", "", null));
+        assertRowHidden(session, lang);
+    }
+
+    private void assertRowHidden(MockHttpSession session, String lang) throws Exception {
+        String html = mvc.perform(get("/about").session(session).cookie(new Cookie("lang", lang)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String card = html.substring(html.indexOf("id=\"f-version\""), html.indexOf("</main>"));
+        assertThat(card).doesNotContain(">Обновление<", ">Update<", "/about/update", "<a ", "<button");
+    }
+
 }

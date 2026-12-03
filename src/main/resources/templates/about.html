@@ -19,22 +19,21 @@
     <input autocomplete="off" id="f-date" type="text" readonly th:value="${appBuildDate}">
 
     <!-- Updates: the latest release on GitHub (Updates) -->
-    <label th:text="#{about.updates}">Обновления</label>
-    <div th:switch="${updateState}">
-      <th:block th:case="'available'" th:with="canInstall=${currentUser.isAdmin() and latestRelease.installable()}">
-        <form autocomplete="off" method="post" action="/about/update"
-              th:if="${canInstall}"
-              th:data-confirm="#{update.confirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
-          <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
-          <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
-        </form>
-        <a th:unless="${canInstall}" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
+    <th:block th:if="${updateState == 'available' and latestRelease != null}"
+              th:with="canInstall=${currentUser.isAdmin() and latestRelease.installable()}">
+      <th:block th:if="${canInstall or !#strings.isEmpty(#strings.trim(latestRelease.url()))}">
+        <label th:text="#{about.updates}">Обновление</label>
+        <div>
+          <form autocomplete="off" method="post" action="/about/update"
+                th:if="${canInstall}"
+                th:data-confirm="#{update.confirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
+            <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
+            <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
+          </form>
+          <a th:unless="${canInstall}" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
+        </div>
       </th:block>
-      <span th:case="'latest'" th:text="#{update.latest}"></span>
-      <span th:case="'failed'" class="muted" th:text="#{update.failed}"></span>
-      <span th:case="'off'" class="muted" th:text="#{update.off}"></span>
-      <span th:case="*" class="muted" th:text="#{update.unknown}"></span>
-    </div>
+    </th:block>
 
     <!-- Year — from the update date (dd.mm.yyyy) -->
     <div class="full muted" th:text="${'© ' + #strings.substring(appBuildDate, appBuildDate.length() - 4) + ' ' + appAuthor + '. Collections App'}"></div>
