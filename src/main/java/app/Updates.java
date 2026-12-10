@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * Update check: the latest release on GitHub (updates.url) at most once per CHECK_EVERY, in the background — pages do not wait.
  * Newer than the installed version (app.version) — shown to the administrator in the header and in "About".
- * Turn off with updates.enabled=false (variable UPDATES_ENABLED=false). A network error is silent; the next attempt comes later.
+ * The administrator can turn checks off in "About". A network error is silent; the next attempt comes later.
  */
 @Component
 public class Updates {
@@ -53,7 +53,7 @@ public class Updates {
 
     void prepareInstall(String version) throws java.io.IOException, InterruptedException {
         Release r = available();
-        if (!enabled || r == null || !r.installable() || !r.version().equals(version) || !installing.compareAndSet(false, true))
+        if (r == null || !r.installable() || !r.version().equals(version) || !installing.compareAndSet(false, true))
             throw new java.io.IOException("Update unavailable or already installing");
         java.nio.file.Path work = null;
         try {
@@ -76,17 +76,17 @@ public class Updates {
         }
     }
 
-    @Value("${updates.enabled:true}")
-    private boolean enabled;
     @Value("${updates.url:https://api.github.com/repos/Tiolius/collections-app/releases/latest}")
     private String url;
     @Value("${app.version}")
     private String current;
 
     private final Http http;
+    private final Repo repo;
 
-    public Updates(Http http) {
+    public Updates(Http http, Repo repo) {
         this.http = http;
+        this.repo = repo;
     }
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicBoolean checking = new AtomicBoolean();
@@ -97,19 +97,29 @@ public class Updates {
     /** The first check runs right after start, so the answer is ready by the first page. */
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void onStart() {
-        refreshIfDue();
+        available();
+    }
+
+    synchronized void setEnabled(boolean enabled) {
+        boolean wasEnabled = repo.checkUpdates();
+        repo.setCheckUpdates(enabled);
+        if (enabled && !wasEnabled) {
+            nextCheck = 0;
+            refreshIfDue();
+        }
     }
 
     /** New version if there is one (otherwise null); also starts a background check if it is time. */
-    public Release available() {
+    public synchronized Release available() {
+        if (!repo.checkUpdates()) return null;
         refreshIfDue();
         Release r = latest;
         return r != null && newer(r.version(), current) ? r : null;
     }
 
     /** State for "About": check turned off, no answer yet or the last attempt failed. */
-    public String state() {
-        if (!enabled) return "off";
+    public synchronized String state() {
+        if (!repo.checkUpdates()) return "off";
         refreshIfDue();
         if (latest == null) return failed ? "failed" : "unknown";
         return newer(latest.version(), current) ? "available" : "latest";
@@ -120,7 +130,7 @@ public class Updates {
     }
 
     private void refreshIfDue() {
-        if (!enabled || System.currentTimeMillis() < nextCheck || !checking.compareAndSet(false, true)) return;
+        if (System.currentTimeMillis() < nextCheck || !checking.compareAndSet(false, true)) return;
         Thread.ofVirtual().name("update-check").start(() -> {
             try {
                 check();

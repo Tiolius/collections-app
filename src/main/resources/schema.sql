@@ -114,6 +114,12 @@ CREATE TABLE IF NOT EXISTS collection_views (
     PRIMARY KEY (user_id, collection_id)
 );
 
+-- Application-wide settings. With no row, automatic update checks are enabled.
+CREATE TABLE IF NOT EXISTS app_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    check_updates INTEGER NOT NULL CHECK (check_updates IN (0, 1))
+);
+
 -- User settings ("Display" tab); no row — defaults.
 -- show_prices: 1 — prices are visible in the item table and the collection value next to the count, 0 — only in the eye icon tooltip
 CREATE TABLE IF NOT EXISTS user_settings (

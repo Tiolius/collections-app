@@ -29,7 +29,7 @@ The application is available only from this computer.
 - **Recovery** — if the program does not reopen, inspect `.collections-update-*/update.log` beside the executable. With the app stopped, restore any saved components from the newest update folder’s `previous` directory to their original locations. Keep `data` in place. After a successful restart the application removes its update folder. Folders left by older versions can be deleted after you verify your collections.
 - **Moving data from Docker** — stop the Docker version (`stop.bat`) and copy the `data` folder from the project folder to the `CollectionsApp` folder (next to `CollectionsApp.exe`).
 - **Backup** — "Settings" → "Backup" (administrator only): "Download backup" saves a zip with all data (database and pictures), "Restore" loads such a zip back — for example, into a new installation.
-- **Updates** — every 12 hours the application checks the latest release on GitHub; if there is a new version, the administrator sees its number in the header (a link to the release page). To turn the check off, set the environment variable `UPDATES_ENABLED=false`.
+- **Updates** — every 12 hours the application checks the latest release on GitHub; if there is a new version, the administrator sees its number in the header (a link to the release page). Automatic checks are on by default. An administrator can turn them off in **Settings → About**.
 - On the first run Windows may show "Windows protected your PC" (the program is not signed) — "More info" → "Run anyway".
 
 ### Running in Docker
@@ -114,7 +114,7 @@ For access from the internet:
 - **Восстановление** — если программа не открылась, проверьте `.collections-update-*/update.log` рядом с exe. При закрытом приложении верните сохранённые компоненты из `previous` последней папки обновления на прежние места. Оставьте папку `data` на месте. После успешного перезапуска приложение удаляет папку этого обновления. Папки от прежних версий можно удалить после проверки коллекций.
 - **Перенос данных из Docker** — остановите Docker-версию (`stop.bat`) и скопируйте папку `data` из папки проекта в папку `CollectionsApp` (рядом с `CollectionsApp.exe`).
 - **Резервная копия** — «Настройки» → «Резервная копия» (только администратор): «Скачать копию» сохраняет zip со всеми данными (база и картинки), «Восстановить» загружает такой zip обратно — например, в новой установке.
-- **Обновления** — приложение раз в 12 часов проверяет последний релиз на GitHub; если есть новая версия, администратор видит её номер в шапке (ссылка на страницу релиза). Отключить проверку — переменная окружения `UPDATES_ENABLED=false`.
+- **Обновления** — приложение раз в 12 часов проверяет последний релиз на GitHub; если есть новая версия, администратор видит её номер в шапке (ссылка на страницу релиза). Автоматическая проверка включена по умолчанию. Администратор может отключить её в разделе **Настройки → О программе**.
 - Windows при первом запуске может показать «Windows защитила ваш компьютер» (программа не подписана) — «Подробнее» → «Выполнить в любом случае».
 
 ### Запуск в Docker

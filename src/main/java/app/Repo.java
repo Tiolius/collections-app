@@ -447,6 +447,16 @@ public class Repo {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    boolean checkUpdates() {
+        List<Integer> values = jdbc.queryForList("SELECT check_updates FROM app_settings WHERE id = 1", Integer.class);
+        return values.isEmpty() || values.getFirst() == 1;
+    }
+
+    void setCheckUpdates(boolean enabled) {
+        jdbc.update("INSERT INTO app_settings (id, check_updates) VALUES (1, ?) "
+                + "ON CONFLICT (id) DO UPDATE SET check_updates = excluded.check_updates", enabled ? 1 : 0);
+    }
+
     /** Whether to show prices openly ("Display" setting); by default — no, only in the tooltip. */
     public boolean showPrices(long uid) {
         List<Integer> v = jdbc.queryForList("SELECT show_prices FROM user_settings WHERE user_id = ?", Integer.class, uid);

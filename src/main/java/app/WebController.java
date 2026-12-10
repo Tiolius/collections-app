@@ -331,6 +331,14 @@ public class WebController {
         return "about";
     }
 
+    @PostMapping("/about/update-check")
+    public String saveUpdateCheck(@SessionAttribute("uid") long uid,
+                                  @RequestParam(defaultValue = "false") boolean checkUpdates) {
+        requireAdmin(uid);
+        updates.setEnabled(checkUpdates);
+        return "redirect:/about";
+    }
+
     @PostMapping("/about/update")
     public void installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version,
                               HttpServletResponse response) throws java.io.IOException {

@@ -31,7 +31,7 @@ abstract class DbTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         r.add("DATA_DIR", () -> DATA);
-        r.add("updates.enabled", () -> "false");
+        r.add("updates.url", () -> "http://127.0.0.1:1/releases/latest");
     }
 
     private static final AtomicInteger USERS = new AtomicInteger();
