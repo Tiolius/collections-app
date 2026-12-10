@@ -4,9 +4,8 @@ on:
   workflow_run:
     workflows: [Build Windows App]
     types: [completed]
-  pull_request_target:
+  push:
     branches: [main]
-    types: [closed]
 
 permissions: {}
 
@@ -93,36 +92,26 @@ jobs:
 
   cleanup:
     needs: publish
-    # Recheck after publication in case the PR merged while the ZIP was uploading.
+    # Sweep on main pushes and after publication in case a PR merged during the upload.
     if: >-
       always() && github.repository == 'Tiolius/collections-app' &&
-      ((github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) ||
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
        needs.publish.outputs.number != '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number || needs.publish.outputs.number }}
     concurrency:
-      group: windows-pr-cleanup-${{ github.event.pull_request.number || needs.publish.outputs.number }}
+      group: windows-pr-preview-cleanup
       cancel-in-progress: false
     steps:
-      - name: Delete previews and their tags after merge
-        run: |
-          set -euo pipefail
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
-          merged=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merged and .base.ref == "main"')
-          if [[ "$merged" != true ]]; then exit 0; fi
-
-          tags=$(gh api --paginate "repos/$GH_REPO/releases" |
-            jq -r --arg pattern "^pr-$PR_NUMBER-[0-9a-f]{40}$" '
-              .[] | select(.prerelease and (.tag_name | test($pattern))) | .tag_name')
-          while IFS= read -r tag; do
-            if [[ -n "$tag" ]]; then
-              gh release delete "$tag" --yes --cleanup-tag
-            fi
-          done <<< "$tags"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Delete previews and tags for merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/clean_pr_previews.py
