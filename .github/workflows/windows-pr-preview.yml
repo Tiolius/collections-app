@@ -1,0 +1,128 @@
+name: Publish Windows PR preview
+
+on:
+  workflow_run:
+    workflows: [Build Windows App]
+    types: [completed]
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Tiolius/collections-app' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    concurrency:
+      group: windows-pr-preview-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    outputs:
+      number: ${{ steps.preview.outputs.number }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Identify the open PR and its Windows artifact
+        id: preview
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          number=$(gh api --paginate --method GET "repos/$GH_REPO/pulls" \
+            -f state=open -f base=main -f "head=${GH_REPO%/*}:$HEAD_BRANCH" |
+            jq -sr --arg repo "$GH_REPO" --arg sha "$HEAD_SHA" --slurpfile event "$GITHUB_EVENT_PATH" '
+              ($event[0].workflow_run.pull_requests // [] | map(.number)) as $associated |
+              [.[][] | select(.head.repo.full_name == $repo) |
+                select(.head.sha == $sha or (.number as $n | $associated | index($n) != null))] |
+              if length == 1 then .[0].number else empty end')
+          if [[ -z "$number" ]]; then exit 0; fi
+          [[ "$number" =~ ^[0-9]+$ ]]
+
+          artifact=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" |
+            jq -ser '[.[].artifacts[] | select(.expired == false and
+              (.name | test("^CollectionsApp-[0-9]+\\.[0-9]+\\.[0-9]+-windows$")))] |
+              if length == 1 then .[0].name else error("Expected one Windows ZIP artifact") end')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "tag=pr-$number-$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+
+      - name: Download the Windows build
+        if: steps.preview.outputs.number != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: ${{ steps.preview.outputs.artifact }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: preview
+
+      - name: Publish the ZIP as a pre-release
+        if: steps.preview.outputs.number != ''
+        env:
+          PR_NUMBER: ${{ steps.preview.outputs.number }}
+          TAG: ${{ steps.preview.outputs.tag }}
+          ARTIFACT: ${{ steps.preview.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          archive="preview/$ARTIFACT.zip"
+          [[ -f "$archive" && ! -L "$archive" ]]
+          state=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq .state)
+          if [[ "$state" != open ]]; then exit 0; fi
+
+          if existing=$(gh release view "$TAG" --json isPrerelease,isDraft); then
+            jq -e '.isPrerelease and (.isDraft | not)' <<< "$existing" >/dev/null
+            gh release upload "$TAG" "$archive" --clobber
+          else
+            gh release create "$TAG" "$archive" --target "$HEAD_SHA" \
+              --title "Collections App PR #$PR_NUMBER (${HEAD_SHA:0:12})" \
+              --prerelease --latest=false \
+              --notes "Windows preview for #$PR_NUMBER. Extract the ZIP and run CollectionsApp.exe."
+          fi
+
+  cleanup:
+    needs: publish
+    # Recheck after publication in case the PR merged while the ZIP was uploading.
+    if: >-
+      always() && github.repository == 'Tiolius/collections-app' &&
+      ((github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) ||
+       needs.publish.outputs.number != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number || needs.publish.outputs.number }}
+    concurrency:
+      group: windows-pr-cleanup-${{ github.event.pull_request.number || needs.publish.outputs.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Delete previews and their tags after merge
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          merged=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.merged and .base.ref == "main"')
+          if [[ "$merged" != true ]]; then exit 0; fi
+
+          tags=$(gh api --paginate "repos/$GH_REPO/releases" |
+            jq -r --arg pattern "^pr-$PR_NUMBER-[0-9a-f]{40}$" '
+              .[] | select(.prerelease and (.tag_name | test($pattern))) | .tag_name')
+          while IFS= read -r tag; do
+            if [[ -n "$tag" ]]; then
+              gh release delete "$tag" --yes --cleanup-tag
+            fi
+          done <<< "$tags"
