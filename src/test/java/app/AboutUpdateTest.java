@@ -53,7 +53,8 @@ class AboutUpdateTest extends DbTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(page).doesNotContain("name=\"checkUpdates\"");
         clearInvocations(updates);
-        mvc.perform(post("/about/update-check").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post("/about/update-check").session(session).param("checkUpdates", "false"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(updates);
 
         jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
@@ -62,11 +63,13 @@ class AboutUpdateTest extends DbTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String disabled = mvc.perform(get("/about").session(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(enabled).contains("name=\"checkUpdates\" value=\"true\" checked=\"checked\"");
-        assertThat(disabled).contains("name=\"checkUpdates\" value=\"true\">");
-        mvc.perform(post("/about/update-check").session(session)).andExpect(status().is3xxRedirection());
+        assertThat(enabled).contains("onchange=\"saveUpdateCheck(this)\" checked=\"checked\"",
+                "id=\"update-check-error\"");
+        assertThat(disabled).contains("onchange=\"saveUpdateCheck(this)\">");
+        mvc.perform(post("/about/update-check").session(session).param("checkUpdates", "false"))
+                .andExpect(status().isNoContent());
         mvc.perform(post("/about/update-check").session(session).param("checkUpdates", "true"))
-                .andExpect(status().is3xxRedirection());
+                .andExpect(status().isNoContent());
         verify(updates).setEnabled(false);
         verify(updates).setEnabled(true);
     }

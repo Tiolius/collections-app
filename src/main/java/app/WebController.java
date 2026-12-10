@@ -332,11 +332,11 @@ public class WebController {
     }
 
     @PostMapping("/about/update-check")
-    public String saveUpdateCheck(@SessionAttribute("uid") long uid,
-                                  @RequestParam(defaultValue = "false") boolean checkUpdates) {
+    public ResponseEntity<Void> saveUpdateCheck(@SessionAttribute("uid") long uid,
+                                                @RequestParam boolean checkUpdates) {
         requireAdmin(uid);
         updates.setEnabled(checkUpdates);
-        return "redirect:/about";
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/about/update")
