@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
@@ -26,6 +28,37 @@ import org.springframework.test.web.servlet.MockMvc;
 class AboutUpdateTest extends DbTest {
     @Autowired MockMvc mvc;
     @MockitoBean Updates updates;
+
+    @Test
+    void headerCanFetchAReleaseThatArrivesAfterRendering() throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        mvc.perform(get("/about/update-indicator").session(session)).andExpect(status().isForbidden());
+
+        jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+        String page = mvc.perform(get("/about").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).containsPattern("<a class=\"update\"[^>]*hidden=\"hidden\">");
+        mvc.perform(get("/about/update-indicator").session(session))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.version").doesNotExist());
+
+        var release = mock(Updates.Release.class);
+        when(release.version()).thenReturn("2.0.0");
+        when(release.url()).thenReturn("https://example.org/release");
+        when(updates.available()).thenReturn(release);
+        mvc.perform(get("/about/update-indicator").session(session).cookie(new Cookie("lang", "en")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value("2.0.0"))
+                .andExpect(jsonPath("$.url").value(release.url())).andExpect(jsonPath("$.external").value(true))
+                .andExpect(jsonPath("$.title").isNotEmpty());
+
+        when(release.installable()).thenReturn(true);
+        mvc.perform(get("/about/update-indicator").session(session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.url").value("/about"))
+                .andExpect(jsonPath("$.external").value(false));
+    }
 
     @Test
     void automaticChecksDefaultToOnAndStayOffForANewService() {

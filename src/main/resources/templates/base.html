@@ -158,8 +158,10 @@
       <!-- Search across all collections -->
       <a class="search" href="/search" th:title="#{search.title}" th:aria-label="#{search.title}"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="M796-121 533-384q-30 26-70 40.5T378-329q-108 0-183-75t-75-181q0-106 75-181t182-75q106 0 180.5 75T632-585q0 43-14 83t-42 75l264 262-44 44ZM377-389q81 0 138-57.5T572-585q0-81-57-138.5T377-781q-82 0-139.5 57.5T180-585q0 81 57.5 138.5T377-389Z"/></svg></a>
       <!-- New application version (Updates, administrator only): link to the release page -->
-      <a class="update" th:if="${update != null}" th:href="${update.installable() ? '/about' : update.url()}" th:target="${update.installable() ? null : '_blank'}" rel="noopener"
-         th:title="#{update.available(${update.version()})}"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="m740-76 113-113-21-21-77 77v-171h-30v171l-77-77-21 21L740-76ZM480-823 213-669l267 155 266-155-266-154ZM120-310v-340q0-16 7.88-29.79Q135.75-693.57 150-702l300-173q8-5 14.95-6.5 6.95-1.5 15-1.5t15.55 1.5Q503-880 510-875l300 173q14.25 8.43 22.13 22.21Q840-666 840-650v210h-60v-180L481-445 180-619v309l300 173v69L150-258q-14.25-8.43-22.12-22.21Q120-294 120-310ZM596-55.4q-56-55.4-56-134T596-324q56-56 134-56t134 55.87q56 55.86 56 135.13 0 78.43-56 133.72Q808 0 730 0T596-55.4ZM480-478Z"/></svg><span th:text="${update.version()}"></span></a>
+      <a class="update" th:if="${currentUser.isAdmin()}" th:hidden="${update == null}"
+         th:href="${update == null ? null : (update.installable() ? '/about' : update.url())}"
+         th:target="${update != null and !update.installable() ? '_blank' : null}" rel="noopener"
+         th:title="${update == null ? null : #messages.msg('update.available', update.version())}"><svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="m740-76 113-113-21-21-77 77v-171h-30v171l-77-77-21 21L740-76ZM480-823 213-669l267 155 266-155-266-154ZM120-310v-340q0-16 7.88-29.79Q135.75-693.57 150-702l300-173q8-5 14.95-6.5 6.95-1.5 15-1.5t15.55 1.5Q503-880 510-875l300 173q14.25 8.43 22.13 22.21Q840-666 840-650v210h-60v-180L481-445 180-619v309l300 173v69L150-258q-14.25-8.43-22.12-22.21Q120-294 120-310ZM596-55.4q-56-55.4-56-134T596-324q56-56 134-56t134 55.87q56 55.86 56 135.13 0 78.43-56 133.72Q808 0 730 0T596-55.4ZM480-478Z"/></svg><span th:text="${update == null ? null : update.version()}"></span></a>
       <span class="user" th:title="${currentUser.isAdmin() ? #messages.msg('role.admin') : #messages.msg('role.user')}">
         <svg class="mi" viewBox="0 -960 960 960" aria-hidden="true"><path d="M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Zm60-60h520v-34q0-16-9.5-30.5T707-306q-64-31-117-42.5T480-360q-57 0-111 11.5T252-306q-14 7-23 21.5t-9 30.5v34Zm324.5-346.5Q570-592 570-631t-25.5-64.5Q519-721 480-721t-64.5 25.5Q390-670 390-631t25.5 64.5Q441-541 480-541t64.5-25.5ZM480-631Zm0 411Z"/></svg>
         <span th:text="${currentUser.name()}"></span>
@@ -196,6 +198,41 @@
       }
       fit();
       addEventListener('resize', fit);
+
+      var indicator = document.querySelector('header a.update');
+      if (!indicator) return;
+      var version = indicator.querySelector('span'), attempts = indicator.hidden ? 0 : 5;
+      async function refreshUpdate() {
+        if (!document.hidden) {
+          attempts++;
+          try {
+            var response = await fetch('/about/update-indicator', {
+              cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(5000)
+            });
+            if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) return;
+            if (response.ok) {
+              var update = await response.json();
+              if (update.version) {
+                var url = new URL(update.url, location.href);
+                if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
+                indicator.href = url.href;
+                if (update.external) indicator.target = '_blank';
+                else indicator.removeAttribute('target');
+                indicator.title = update.title;
+                if (indicator.hidden || version.textContent !== update.version) {
+                  version.textContent = update.version;
+                  indicator.hidden = false;
+                  fit();
+                }
+              } else {
+                indicator.hidden = true;
+              }
+            }
+          } catch (_) { /* Retry when the app is reachable again. */ }
+        }
+        setTimeout(refreshUpdate, attempts < 5 ? 2000 : 60000);
+      }
+      setTimeout(refreshUpdate, attempts < 5 ? 2000 : 60000);
     })();
   </script>
 </header>
