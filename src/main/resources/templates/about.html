@@ -5,15 +5,16 @@
 <header th:replace="~{base :: header}"></header>
 <main class="settings">
   <th:block th:replace="~{base :: settingsHead('about')}"></th:block>
-  <form th:if="${currentUser.isAdmin()}" autocomplete="off" class="form" method="post" action="/about/update-check">
+  <div th:if="${currentUser.isAdmin()}" class="form">
     <div class="full">
       <label class="radio">
-        <input autocomplete="off" type="checkbox" name="checkUpdates" value="true" th:checked="${updateState != 'off'}">
+        <input autocomplete="off" type="checkbox" name="checkUpdates" value="true"
+               th:checked="${updateState != 'off'}" onchange="saveUpdateCheck(this)">
         <span th:text="#{update.checkAutomatically}">Автоматически проверять обновления</span>
       </label>
-      <button class="btn" th:text="#{btn.save}">Сохранить</button>
+      <p class="error" id="update-check-error" role="alert" hidden th:text="#{update.checkSaveFailed}"></p>
     </div>
-  </form>
+  </div>
   <div class="form">
     <label for="f-version" th:text="#{about.version}">Версия</label>
     <input autocomplete="off" id="f-version" type="text" readonly th:value="${appVersion}">
@@ -56,6 +57,25 @@
   </div>
 </main>
 <script>
+  async function saveUpdateCheck(checkbox) {
+    var error = document.getElementById('update-check-error'), checked = checkbox.checked;
+    checkbox.disabled = true;
+    error.hidden = true;
+    try {
+      var response = await fetch('/about/update-check', {
+        method: 'POST',
+        redirect: 'error',
+        body: new URLSearchParams({checkUpdates: checked})
+      });
+      if (response.status !== 204) throw new Error();
+    } catch (_) {
+      checkbox.checked = !checked;
+      error.hidden = false;
+    } finally {
+      checkbox.disabled = false;
+    }
+  }
+
   async function installUpdate(form) {
     var button = form.querySelector('button'), status = form.querySelector('[role=status]');
     if (button.disabled) return;
