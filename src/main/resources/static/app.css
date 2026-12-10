@@ -261,6 +261,7 @@ header .user { cursor: default; }
 header .mi { width: 18px; height: 18px; }
 header .user { color: var(--text); }
 header a.update { color: var(--accent); }  /* new application version — for the administrator */
+header a.update[hidden] { display: none; }
 header a.settings:hover, header a.update:hover, header a.search:hover, header .theme:hover, header .lang-btn:hover, header .logout:hover { background: var(--bar-hover); color: var(--text); }
 /* Interface language: a globe button and a menu of two flags under it (at the right edge of the button) */
 header .lang { position: relative; display: flex; align-items: center; height: 100%; }

@@ -331,6 +331,17 @@ public class WebController {
         return "about";
     }
 
+    @GetMapping("/about/update-indicator")
+    public ResponseEntity<Map<String, Object>> updateIndicator(@SessionAttribute("uid") long uid, Model model) {
+        requireAdmin(uid);
+        var response = ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore());
+        var update = (Updates.Release) model.getAttribute("update");
+        if (update == null) return response.body(Map.of());
+        boolean installable = update.installable();
+        return response.body(Map.of("version", update.version(), "url", installable ? "/about" : update.url(),
+                "external", !installable, "title", I18n.t("update.available", update.version())));
+    }
+
     @PostMapping("/about/update-check")
     public ResponseEntity<Void> saveUpdateCheck(@SessionAttribute("uid") long uid,
                                                 @RequestParam boolean checkUpdates) {
