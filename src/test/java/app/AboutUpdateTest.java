@@ -1,13 +1,17 @@
 package app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +26,50 @@ import org.springframework.test.web.servlet.MockMvc;
 class AboutUpdateTest extends DbTest {
     @Autowired MockMvc mvc;
     @MockitoBean Updates updates;
+
+    @Test
+    void automaticChecksDefaultToOnAndStayOffForANewService() {
+        assertThat(repo.checkUpdates()).isTrue();
+        Http http = mock(Http.class);
+        try {
+            new Updates(http, repo).setEnabled(false);
+            var restarted = new Updates(http, repo);
+            restarted.onStart();
+            assertThat(restarted.state()).isEqualTo("off");
+            assertThat(restarted.available()).isNull();
+            verifyNoInteractions(http);
+        } finally {
+            jdbc.update("DELETE FROM app_settings WHERE id = 1");
+        }
+    }
+
+    @Test
+    void onlyAdministratorsCanChangeAutomaticChecks() throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        String page = mvc.perform(get("/about").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).doesNotContain("name=\"checkUpdates\"");
+        clearInvocations(updates);
+        mvc.perform(post("/about/update-check").session(session)).andExpect(status().isForbidden());
+        verifyNoInteractions(updates);
+
+        jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+        when(updates.state()).thenReturn("unknown", "off");
+        String enabled = mvc.perform(get("/about").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String disabled = mvc.perform(get("/about").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(enabled).contains("name=\"checkUpdates\" value=\"true\" checked=\"checked\"");
+        assertThat(disabled).contains("name=\"checkUpdates\" value=\"true\">");
+        mvc.perform(post("/about/update-check").session(session)).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/about/update-check").session(session).param("checkUpdates", "true"))
+                .andExpect(status().is3xxRedirection());
+        verify(updates).setEnabled(false);
+        verify(updates).setEnabled(true);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"ru", "en"})

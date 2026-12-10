@@ -54,7 +54,7 @@ class ImportIntegrationTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         r.add("DATA_DIR", DATA::toString);
-        r.add("updates.enabled", () -> "false");
+        r.add("updates.url", () -> "http://127.0.0.1:1/releases/latest");
         r.add("discogs.api-url", ImportIntegrationTest::base);
         r.add("discogs.api-interval-ms", () -> "1");
     }

@@ -5,6 +5,15 @@
 <header th:replace="~{base :: header}"></header>
 <main class="settings">
   <th:block th:replace="~{base :: settingsHead('about')}"></th:block>
+  <form th:if="${currentUser.isAdmin()}" autocomplete="off" class="form" method="post" action="/about/update-check">
+    <div class="full">
+      <label class="radio">
+        <input autocomplete="off" type="checkbox" name="checkUpdates" value="true" th:checked="${updateState != 'off'}">
+        <span th:text="#{update.checkAutomatically}">Автоматически проверять обновления</span>
+      </label>
+      <button class="btn" th:text="#{btn.save}">Сохранить</button>
+    </div>
+  </form>
   <div class="form">
     <label for="f-version" th:text="#{about.version}">Версия</label>
     <input autocomplete="off" id="f-version" type="text" readonly th:value="${appVersion}">
