@@ -202,7 +202,8 @@
 
       var indicator = document.querySelector('header a.update');
       if (!indicator) return;
-      var version = indicator.querySelector('span'), attempts = indicator.hidden ? 0 : 5;
+      var version = indicator.querySelector('span');
+      var attempts = indicator.hidden || location.pathname === '/kinds' ? 0 : 5;
       async function refreshUpdate() {
         if (!document.hidden) {
           attempts++;
