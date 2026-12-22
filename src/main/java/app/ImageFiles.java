@@ -119,7 +119,7 @@ public class ImageFiles implements ApplicationRunner {
     public record Thumb(byte[] bytes, String mime) {}
 
     /** Shrinking in steps by half (smoother than several times at once), the last step — to max on the larger side. */
-    private static java.awt.image.BufferedImage scale(java.awt.image.BufferedImage img, int max, boolean alpha) {
+    static java.awt.image.BufferedImage scale(java.awt.image.BufferedImage img, int max, boolean alpha) {
         int type = alpha ? java.awt.image.BufferedImage.TYPE_INT_ARGB : java.awt.image.BufferedImage.TYPE_INT_RGB;
         double k = (double) max / Math.max(img.getWidth(), img.getHeight());
         int tw = Math.max(1, (int) Math.round(img.getWidth() * k)), th = Math.max(1, (int) Math.round(img.getHeight() * k));
@@ -155,6 +155,40 @@ public class ImageFiles implements ApplicationRunner {
     }
 
     // ---------- changes ----------
+
+    // A picture shared with another user is outside the scope of this operation.
+    private static final String OWN_JPEGS = """
+            FROM pictures p WHERE p.mime = 'image/jpeg'
+            AND (EXISTS (SELECT 1 FROM item_pictures WHERE hash = p.hash)
+                 OR EXISTS (SELECT 1 FROM collection_pictures WHERE hash = p.hash))
+            AND NOT EXISTS (SELECT 1 FROM item_pictures ip JOIN items i ON i.id = ip.item_id
+                            JOIN collections c ON c.id = i.collection_id WHERE ip.hash = p.hash AND c.user_id <> ?)
+            AND NOT EXISTS (SELECT 1 FROM collection_pictures cp JOIN collections c ON c.id = cp.collection_id
+                            WHERE cp.hash = p.hash AND c.user_id <> ?)
+            """;
+
+    List<String> optimizableJpegs(long uid) {
+        return jdbc.queryForList("SELECT p.hash " + OWN_JPEGS + " ORDER BY p.hash", String.class, uid, uid);
+    }
+
+    synchronized long replaceJpeg(long uid, String oldHash, byte[] bytes) throws IOException {
+        Path old = file(oldHash, "image/jpeg");
+        if (!Files.exists(old)) return 0;
+        long oldSize = Files.size(old);
+        if (bytes.length >= oldSize || !"image/jpeg".equals(Repo.imageType(bytes))) return 0;
+        Long added = tx.execute(status -> {
+            if (jdbc.queryForObject("SELECT COUNT(*) " + OWN_JPEGS + " AND p.hash = ?", Integer.class,
+                    uid, uid, oldHash) == 0) return null;
+            boolean exists = Files.exists(file(sha256(bytes), "image/jpeg"));
+            String hash = store(bytes);
+            jdbc.update("UPDATE item_pictures SET hash = ? WHERE hash = ?", hash, oldHash);
+            jdbc.update("UPDATE collection_pictures SET hash = ? WHERE hash = ?", hash, oldHash);
+            return exists ? 0L : (long) bytes.length;
+        });
+        if (added == null) return 0;
+        release(List.of(oldHash));
+        return Files.exists(old) ? 0 : oldSize - added;
+    }
 
     /**
      * Replaces all pictures of the item (up to MAX_IMAGES, in order; an empty list deletes all).

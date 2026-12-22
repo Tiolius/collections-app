@@ -31,6 +31,7 @@ public class WebController {
     private final Remember remember;
     private final ImageImport images;
     private final CacheClear cacheClear;
+    private final ImageOptimization imageOptimization;
     private final OldGames oldGames;
     private final Backup backup;
     private final Updates updates;
@@ -38,7 +39,7 @@ public class WebController {
     private final XlsxImport xlsxImport;
     private final XlsxExport xlsxExport;
 
-    public WebController(OpenLibrary books, Repo repo, LoginGuard guard, Remember remember, ImageImport images, CacheClear cacheClear, OldGames oldGames,
+    public WebController(OpenLibrary books, Repo repo, LoginGuard guard, Remember remember, ImageImport images, CacheClear cacheClear, ImageOptimization imageOptimization, OldGames oldGames,
                          Backup backup, Updates updates, DockerUpdates dockerUpdates, XlsxImport xlsxImport, XlsxExport xlsxExport) {
         this.remember = remember;
         this.xlsxImport = xlsxImport;
@@ -51,6 +52,7 @@ public class WebController {
         this.guard = guard;
         this.images = images;
         this.cacheClear = cacheClear;
+        this.imageOptimization = imageOptimization;
         this.oldGames = oldGames;
     }
 
@@ -258,7 +260,28 @@ public class WebController {
         m.addAttribute("collections", repo.collections(uid));
         m.addAttribute("imageCounts", repo.collectionImageCounts(uid));
         m.addAttribute("job", cacheClear.job(uid));
+        m.addAttribute("optimization", imageOptimization.job(uid));
         return "cache";
+    }
+
+    @PostMapping("/cache/optimize/estimate")
+    public String estimateImageOptimization(@SessionAttribute("uid") long uid) {
+        imageOptimization.estimate(uid);
+        return "redirect:/cache";
+    }
+
+    @PostMapping("/cache/optimize/apply")
+    public String applyImageOptimization(@SessionAttribute("uid") long uid, @RequestParam String id) {
+        imageOptimization.apply(uid, id);
+        return "redirect:/cache";
+    }
+
+    @GetMapping("/cache/optimize/status")
+    @org.springframework.web.bind.annotation.ResponseBody
+    public Map<String, Object> imageOptimizationStatus(@SessionAttribute("uid") long uid) {
+        ImageOptimization.Job job = imageOptimization.job(uid);
+        return job == null ? Map.of("active", false)
+                : Map.of("active", job.active(), "processed", job.processed, "total", job.total);
     }
 
     @PostMapping("/cache/clear")
