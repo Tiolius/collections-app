@@ -22,6 +22,7 @@ public class Updates {
 
     private static final Logger log = LoggerFactory.getLogger(Updates.class);
     private static final Duration CHECK_EVERY = Duration.ofHours(12);
+    private static final Duration SETTINGS_CHECK_EVERY = Duration.ofHours(2);
     /** After a failed check — retry sooner. */
     private static final Duration RETRY_AFTER = Duration.ofHours(1);
 
@@ -93,6 +94,7 @@ public class Updates {
     private volatile Release latest;
     private volatile boolean failed;
     private volatile long nextCheck;
+    private long nextSettingsCheck;
 
     /** The first check runs right after start, so the answer is ready by the first page. */
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
@@ -105,14 +107,14 @@ public class Updates {
         repo.setCheckUpdates(enabled);
         if (enabled && !wasEnabled) {
             nextCheck = 0;
-            refreshIfDue();
+            refreshIfDue(false);
         }
     }
 
     /** New version if there is one (otherwise null); also starts a background check if it is time. */
     public synchronized Release available() {
         if (!repo.checkUpdates()) return null;
-        refreshIfDue();
+        refreshIfDue(false);
         Release r = latest;
         return r != null && newer(r.version(), current) ? r : null;
     }
@@ -120,7 +122,7 @@ public class Updates {
     /** State for "About": check turned off, no answer yet or the last attempt failed. */
     public synchronized String state() {
         if (!repo.checkUpdates()) return "off";
-        refreshIfDue();
+        refreshIfDue(false);
         if (latest == null) return failed ? "failed" : "unknown";
         return newer(latest.version(), current) ? "available" : "latest";
     }
@@ -129,18 +131,26 @@ public class Updates {
         return latest;
     }
 
-    private void refreshIfDue() {
-        if (System.currentTimeMillis() < nextCheck || !checking.compareAndSet(false, true)) return;
+    synchronized void checkFromSettings() {
+        if (repo.checkUpdates()) refreshIfDue(true);
+    }
+
+    private void refreshIfDue(boolean fromSettings) {
+        long now = System.currentTimeMillis();
+        boolean backgroundDue = now >= nextCheck;
+        if (!backgroundDue && (!fromSettings || now < nextSettingsCheck)) return;
+        if (!checking.compareAndSet(false, true)) return;
+        nextSettingsCheck = now + SETTINGS_CHECK_EVERY.toMillis();
         Thread.ofVirtual().name("update-check").start(() -> {
             try {
-                check();
+                check(backgroundDue);
             } finally {
                 checking.set(false);
             }
         });
     }
 
-    private void check() {
+    private void check(boolean backgroundDue) {
         try {
             HttpResponse<String> r = http.text(url, "Accept", "application/vnd.github+json");
             if (r.statusCode() != 200) throw new java.io.IOException("HTTP " + r.statusCode());
@@ -149,11 +159,11 @@ public class Updates {
             if (!tag.matches("\\d+(\\.\\d+)*")) throw new java.io.IOException("tag " + tag);
             latest = new Release(tag, n.path("html_url").asText(""), API.equals(url) ? windowsAsset(n, tag) : null);
             failed = false;
-            nextCheck = System.currentTimeMillis() + CHECK_EVERY.toMillis();
+            if (backgroundDue) nextCheck = System.currentTimeMillis() + CHECK_EVERY.toMillis();
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             failed = true;
-            nextCheck = System.currentTimeMillis() + RETRY_AFTER.toMillis();
+            if (backgroundDue) nextCheck = System.currentTimeMillis() + RETRY_AFTER.toMillis();
             log.debug("Проверка обновлений не удалась: {}", e.toString());
         }
     }

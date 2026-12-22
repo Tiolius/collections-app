@@ -1273,6 +1273,8 @@ public class WebController {
 
     @GetMapping("/kinds")
     public String kinds(@SessionAttribute("uid") long uid, Model m) {
+        if (m.getAttribute("currentUser") instanceof Repo.User user && user.isAdmin())
+            updates.checkFromSettings();
         m.addAttribute("kinds", repo.kinds(uid));
         m.addAttribute("fieldNames", Repo.FIELDS);
         return "kinds";

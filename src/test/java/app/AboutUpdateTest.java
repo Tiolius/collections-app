@@ -35,6 +35,20 @@ class AboutUpdateTest extends DbTest {
     @MockitoBean DockerUpdates dockerUpdates;
 
     @Test
+    void openingSettingsRequestsAnUpdateCheckOnlyForAdministrators() throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        mvc.perform(get("/kinds").session(session)).andExpect(status().isOk());
+        verifyNoInteractions(updates);
+
+        jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+        mvc.perform(get("/kinds").session(session)).andExpect(status().isOk());
+        verify(updates).checkFromSettings();
+    }
+
+    @Test
     void dockerUpdateRequiresAnAdministratorAndAnAvailableVersion() throws Exception {
         long uid = newUser();
         var session = new MockHttpSession();
