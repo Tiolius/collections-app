@@ -344,29 +344,52 @@
     // The bin shows the placeholder at once; on the server pictures change only on saving (fields image_N and remove=N)
     var v = { MAX: 5, slots: [], cur: 0 };
     function $(id) { return document.getElementById(id); }
-    var picture = $('d-pic'), image = picture.querySelector('img');
+    var picture = $('d-pic'), image = picture.querySelector('img'), pendingImage;
     function srcOf(s) { return s.chosen || (s.saved && !s.removed ? s.saved : null); }
     v.addEmptySlot = function () {
       if (v.slots.length < v.MAX && srcOf(v.slots[v.slots.length - 1])) v.slots.push({});
     };
-    v.render = function () {
+    function renderImage(src, saved, keepCurrent) {
+      pendingImage = null;
+      picture.removeAttribute('href');
+      picture.removeAttribute('title');
+      if (!keepCurrent || !src) {
+        image.style.visibility = 'hidden';
+        image.removeAttribute('src');
+      }
+      if (!src) return;
+
+      function linkPicture() {
+        if (saved) { picture.href = src; picture.title = T.openFull; }
+      }
+      if (src === image.getAttribute('src') && image.style.visibility !== 'hidden') {
+        linkPicture();
+        return;
+      }
+      // Load offscreen so paging can swap images without a blank frame.
+      var nextImage = document.createElement('img');
+      nextImage.alt = '';
+      pendingImage = nextImage;
+      nextImage.addEventListener('load', function () {
+        if (pendingImage !== nextImage) return;
+        image.replaceWith(nextImage);
+        image = nextImage;
+        pendingImage = null;
+        linkPicture();
+      }, { once: true });
+      nextImage.addEventListener('error', function () {
+        if (pendingImage !== nextImage) return;
+        pendingImage = null;
+        image.style.visibility = 'hidden';
+      }, { once: true });
+      nextImage.src = src;
+    }
+    v.render = function (keepCurrent) {
       var s = v.slots[v.cur], src = srcOf(s);
       picture.hidden = !src;
       $('d-noimg').hidden = !!src;
       $('d-tools').hidden = !src;
-      if (src !== image.getAttribute('src')) {
-        // A separate element keeps the previous image out of view while the new one loads.
-        var nextImage = document.createElement('img');
-        nextImage.alt = '';
-        nextImage.style.visibility = 'hidden';
-        nextImage.addEventListener('load', function () { nextImage.style.visibility = ''; }, { once: true });
-        image.replaceWith(nextImage);
-        image = nextImage;
-        if (src) image.src = src;
-      }
-      // a click opens only a saved picture; for a chosen, not yet saved file — nothing
-      if (s.chosen) { $('d-pic').removeAttribute('href'); $('d-pic').removeAttribute('title'); }
-      else if (src) { $('d-pic').href = src; $('d-pic').title = T.openFull; }
+      renderImage(src, !s.chosen && !!s.saved, keepCurrent);
       ['d-noimg', 'd-replace'].forEach(function (id) { $(id).htmlFor = 'd-file-' + v.cur; });
       $('d-open').hidden = !!s.chosen || !s.saved || s.removed;
       if (s.saved) $('d-open').href = s.saved;
@@ -376,7 +399,7 @@
       $('d-count').textContent = src ? (v.slots.slice(0, v.cur + 1).filter(srcOf).length + ' / ' + filled)
           : s.removed ? T.willRemove : T.newImage;
     };
-    function go(step) { v.cur = (v.cur + step + v.slots.length) % v.slots.length; v.render(); }
+    function go(step) { v.cur = (v.cur + step + v.slots.length) % v.slots.length; v.render(true); }
     $('d-prev').addEventListener('click', function () { go(-1); });
     $('d-next').addEventListener('click', function () { go(1); });
     keyScope.addEventListener('keydown', function (e) { // keyboard arrows — if the cursor is not in an input field

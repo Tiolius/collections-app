@@ -2,7 +2,7 @@ package app;
 
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CompletableFuture;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,7 +22,6 @@ public class Updates {
 
     private static final Logger log = LoggerFactory.getLogger(Updates.class);
     private static final Duration CHECK_EVERY = Duration.ofHours(12);
-    private static final Duration SETTINGS_CHECK_EVERY = Duration.ofHours(2);
     /** After a failed check — retry sooner. */
     private static final Duration RETRY_AFTER = Duration.ofHours(1);
 
@@ -42,11 +41,10 @@ public class Updates {
         this.repo = repo;
     }
     private final ObjectMapper json = new ObjectMapper();
-    private final AtomicBoolean checking = new AtomicBoolean();
+    private CompletableFuture<String> pending;
     private volatile Release latest;
     private volatile boolean failed;
     private volatile long nextCheck;
-    private long nextSettingsCheck;
 
     /** The first check runs right after start, so the answer is ready by the first page. */
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
@@ -59,14 +57,18 @@ public class Updates {
         repo.setCheckUpdates(enabled);
         if (enabled && !wasEnabled) {
             nextCheck = 0;
-            refreshIfDue(false);
+            refreshIfDue();
         }
     }
 
     /** New version if there is one (otherwise null); also starts a background check if it is time. */
     public synchronized Release available() {
         if (!repo.checkUpdates()) return null;
-        refreshIfDue(false);
+        refreshIfDue();
+        return availableRelease();
+    }
+
+    Release availableRelease() {
         Release r = latest;
         return r != null && newer(r.version(), current) ? r : null;
     }
@@ -74,7 +76,7 @@ public class Updates {
     /** State for "About": check turned off, no answer yet or the last attempt failed. */
     public synchronized String state() {
         if (!repo.checkUpdates()) return "off";
-        refreshIfDue(false);
+        refreshIfDue();
         if (latest == null) return failed ? "failed" : "unknown";
         return newer(latest.version(), current) ? "available" : "latest";
     }
@@ -83,26 +85,25 @@ public class Updates {
         return latest;
     }
 
-    synchronized void checkFromSettings() {
-        if (repo.checkUpdates()) refreshIfDue(true);
+    String checkNow() {
+        CompletableFuture<String> result;
+        synchronized (this) {
+            result = startCheck();
+        }
+        return result.join();
     }
 
-    private void refreshIfDue(boolean fromSettings) {
-        long now = System.currentTimeMillis();
-        boolean backgroundDue = now >= nextCheck;
-        if (!backgroundDue && (!fromSettings || now < nextSettingsCheck)) return;
-        if (!checking.compareAndSet(false, true)) return;
-        nextSettingsCheck = now + SETTINGS_CHECK_EVERY.toMillis();
-        Thread.ofVirtual().name("update-check").start(() -> {
-            try {
-                check(backgroundDue);
-            } finally {
-                checking.set(false);
-            }
-        });
+    private void refreshIfDue() {
+        if (System.currentTimeMillis() >= nextCheck) startCheck();
     }
 
-    private void check(boolean backgroundDue) {
+    private CompletableFuture<String> startCheck() {
+        if (pending == null || pending.isDone())
+            pending = CompletableFuture.supplyAsync(this::check, task -> Thread.ofVirtual().name("update-check").start(task));
+        return pending;
+    }
+
+    private String check() {
         try {
             HttpResponse<String> r = http.text(url, "Accept", "application/vnd.github+json");
             if (r.statusCode() != 200) throw new java.io.IOException("HTTP " + r.statusCode());
@@ -113,12 +114,14 @@ public class Updates {
                 throw new java.io.IOException("Latest release is not stable");
             latest = new Release(tag, n.path("html_url").asText(""));
             failed = false;
-            if (backgroundDue) nextCheck = System.currentTimeMillis() + CHECK_EVERY.toMillis();
+            nextCheck = System.currentTimeMillis() + CHECK_EVERY.toMillis();
+            return newer(tag, current) ? "available" : "latest";
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             failed = true;
-            if (backgroundDue) nextCheck = System.currentTimeMillis() + RETRY_AFTER.toMillis();
+            nextCheck = System.currentTimeMillis() + RETRY_AFTER.toMillis();
             log.debug("Проверка обновлений не удалась: {}", e.toString());
+            return "failed";
         }
     }
 
