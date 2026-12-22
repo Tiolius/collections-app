@@ -35,7 +35,7 @@
 
     <!-- Updates: the latest release on GitHub (Updates) -->
     <th:block th:if="${updateState == 'available' and latestRelease != null}"
-              th:with="canInstall=${currentUser.isAdmin() and latestRelease.installable()}">
+              th:with="canInstall=${currentUser.isAdmin() and (dockerUpdateEnabled or latestRelease.installable())}">
       <th:block th:if="${canInstall or !#strings.isEmpty(#strings.trim(latestRelease.url()))}">
         <label th:text="#{about.updates}">Обновление</label>
         <div>
@@ -45,7 +45,8 @@
                 onsubmit="if (appConfirm(event, this.dataset.confirm, this.dataset.ok)) installUpdate(this); return false">
             <input autocomplete="off" type="hidden" name="version" th:value="${latestRelease.version()}">
             <button class="btn" th:text="#{update.install(${latestRelease.version()})}"></button>
-            <span role="status" hidden th:data-wait="#{update.restarting}" th:data-failed="#{update.installFailed}" th:data-timeout="#{update.restartTimeout}"></span>
+            <span role="status" hidden th:data-wait="#{update.restarting}" th:data-failed="${dockerUpdateEnabled} ? #{update.dockerFailed} : #{update.installFailed}" th:data-timeout="${dockerUpdateEnabled} ? #{update.dockerTimeout} : #{update.restartTimeout}"
+                  th:data-build="#{update.dockerBuilding}" th:data-docker-failed="#{update.dockerFailed}"></span>
           </form>
           <a th:unless="${canInstall}" th:href="${latestRelease.url()}" target="_blank" rel="noopener" th:text="#{update.download(${latestRelease.version()})}"></a>
         </div>
@@ -81,23 +82,34 @@
     if (button.disabled) return;
     button.disabled = true;
     status.hidden = false;
+    var requestId;
     try {
       var response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(new FormData(form))});
       if (!response.ok || response.redirected) throw new Error();
+      requestId = response.headers.get('X-Update-Request');
     } catch (_) {
       status.textContent = status.dataset.failed;
       button.disabled = false;
       return;
     }
-    status.textContent = status.dataset.wait;
-    for (var attempt = 0; attempt < 90; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+    status.textContent = requestId ? status.dataset.build : status.dataset.wait;
+    var deadline = Date.now() + (requestId ? 1800000 : 90000);
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, requestId ? 3000 : 1000));
       try {
         var page = await fetch('/login', {cache: 'no-store', signal: AbortSignal.timeout(3000)});
         if (!page.ok) continue;
         var doc = new DOMParser().parseFromString(await page.text(), 'text/html');
         var version = doc.querySelector('meta[name="collections-version"]');
-        if (version && version.content === form.elements.version.value) {
+        var progress = doc.querySelector('meta[name="collections-update-status"]');
+        var state = progress && progress.content.startsWith(requestId + ' ') ? progress.content.split(' ')[1] : '';
+        if (state === 'failed') {
+          status.textContent = status.dataset.dockerFailed;
+          button.disabled = false;
+          return;
+        }
+        if (state === 'restarting') status.textContent = status.dataset.wait;
+        if (version && version.content === form.elements.version.value && (!requestId || state === 'done')) {
           location.replace('/about');
           return;
         }

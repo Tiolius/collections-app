@@ -20,10 +20,12 @@ public class WebAdvice {
 
     private final Repo repo;
     private final Updates updates;
+    private final DockerUpdates dockerUpdates;
 
-    public WebAdvice(Repo repo, Updates updates) {
+    public WebAdvice(Repo repo, Updates updates, DockerUpdates dockerUpdates) {
         this.repo = repo;
         this.updates = updates;
+        this.dockerUpdates = dockerUpdates;
     }
 
     /** New application version (or null) — for the administrator, for the link in the header. */
@@ -31,6 +33,11 @@ public class WebAdvice {
     public Updates.Release update(HttpSession session) {
         Repo.User u = currentUser(session);
         return u != null && u.isAdmin() ? updates.available() : null;
+    }
+
+    @ModelAttribute("dockerUpdateEnabled")
+    public boolean dockerUpdateEnabled() {
+        return dockerUpdates.enabled();
     }
 
     /** Theme pair of the signed-in user (a Repo.THEMES key) or null before sign-in (then taken from the browser). */

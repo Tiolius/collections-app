@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Collections App Docker update requests
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=10s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target
