@@ -1,6 +1,7 @@
 package app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -13,7 +14,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +32,42 @@ import org.springframework.test.web.servlet.MockMvc;
 class AboutUpdateTest extends DbTest {
     @Autowired MockMvc mvc;
     @MockitoBean Updates updates;
+    @MockitoBean DockerUpdates dockerUpdates;
+
+    @Test
+    void dockerUpdateRequiresAnAdministratorAndAnAvailableVersion() throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        when(dockerUpdates.enabled()).thenReturn(true);
+        var release = new Updates.Release("2.0.0", "https://example.org/release", null);
+        when(updates.available()).thenReturn(release);
+        when(updates.state()).thenReturn("available");
+        when(updates.latest()).thenReturn(release);
+        mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+        String page = mvc.perform(get("/about").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("action=\"/about/update\"");
+        mvc.perform(post("/about/update").session(session).param("version", "3.0.0"))
+                .andExpect(status().isBadRequest());
+        when(dockerUpdates.request("2.0.0")).thenReturn("request-id");
+        mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
+                .andExpect(status().isAccepted()).andExpect(header().string("X-Update-Request", "request-id"));
+        verify(dockerUpdates).request("2.0.0");
+    }
+
+    @Test
+    void dockerUpdaterPublishesOnlyOnePendingRequest(@TempDir Path folder) throws Exception {
+        Path inbox = Files.createDirectory(folder.resolve("inbox"));
+        Files.createDirectory(folder.resolve("status"));
+        var updater = new DockerUpdates(folder.toString());
+        String id = updater.request("2.0.0");
+        assertThatThrownBy(() -> updater.request("2.0.1")).isInstanceOf(java.io.IOException.class);
+        assertThat(Files.readString(inbox.resolve("request"))).isEqualTo(id + " 2.0.0\n");
+    }
 
     @Test
     void headerCanFetchAReleaseThatArrivesAfterRendering() throws Exception {

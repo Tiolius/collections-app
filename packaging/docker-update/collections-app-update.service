@@ -1,0 +1,11 @@
+[Unit]
+Description=Install requested Collections App Docker updates
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/collections-app-update/update.py
+TimeoutStartSec=35min
+UMask=0077

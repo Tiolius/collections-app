@@ -46,6 +46,18 @@ The application runs on port **47321** — open http://localhost:47321
 
 If the application is already running (for example, after an update), the start script first builds the new version, then stops the old one and starts the new one. If the build fails, the running application is not stopped.
 
+#### Updates from the browser on Ubuntu
+
+On the Docker host, install the update service once after manually checking out a version that includes it. This setup assumes the project is in `/opt/collections-app`, its data is in `/opt/collections-app/data`, and port 47321 remains bound to loopback. It uses the existing `docker-compose.override.yml` when present.
+
+```sh
+sudo sh packaging/docker-update/install.sh
+```
+
+As an administrator, open **Settings → About** to install an available stable release. The service on the host builds it while the current container runs. It stops the container briefly to save a backup of the data and start the new version. If startup fails, it restores the previous image and data. The latest pre-update backup is in `/var/lib/collections-app-update/backup`.
+
+For troubleshooting, use `sudo journalctl -u collections-app-update`. If you recreate the container manually, include `/var/lib/collections-app-update/compose.yml` as the last Compose file, in addition to the base file and your usual override.
+
 #### Stop
 - Linux / macOS: `./stop.sh`
 - Windows: `stop.bat`
@@ -130,6 +142,18 @@ For access from the internet:
 Приложение запускается на порту **47321** — откройте http://localhost:47321
 
 Если приложение уже запущено (например, после обновления), скрипт запуска сначала соберёт новую версию, затем остановит старую и запустит новую. Если сборка не удалась, работающее приложение не останавливается.
+
+#### Обновление из браузера на Ubuntu
+
+Один раз установите службу на сервере Docker после ручного перехода на версию, в которой она есть. Настройка рассчитана на установку в `/opt/collections-app`, данные в `/opt/collections-app/data` и порт 47321 на loopback. При наличии `docker-compose.override.yml` служба применяет его при запуске.
+
+```sh
+sudo sh packaging/docker-update/install.sh
+```
+
+Администратор может установить доступный стабильный выпуск в **Настройки → О программе**. Служба на сервере собирает его, пока текущий контейнер работает, затем останавливает контейнер для резервного копирования данных и запуска новой версии. При сбое запуска служба восстанавливает предыдущий образ и данные. Последняя копия перед обновлением хранится в `/var/lib/collections-app-update/backup`.
+
+Журнал службы доступен по команде `sudo journalctl -u collections-app-update`. При ручном пересоздании контейнера подключайте `/var/lib/collections-app-update/compose.yml` последним после основного файла Compose и обычного файла переопределений.
 
 #### Остановка
 - Linux / macOS: `./stop.sh`

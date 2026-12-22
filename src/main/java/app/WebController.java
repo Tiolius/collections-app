@@ -34,16 +34,18 @@ public class WebController {
     private final OldGames oldGames;
     private final Backup backup;
     private final Updates updates;
+    private final DockerUpdates dockerUpdates;
     private final XlsxImport xlsxImport;
     private final XlsxExport xlsxExport;
 
     public WebController(OpenLibrary books, Repo repo, LoginGuard guard, Remember remember, ImageImport images, CacheClear cacheClear, OldGames oldGames,
-                         Backup backup, Updates updates, XlsxImport xlsxImport, XlsxExport xlsxExport) {
+                         Backup backup, Updates updates, DockerUpdates dockerUpdates, XlsxImport xlsxImport, XlsxExport xlsxExport) {
         this.remember = remember;
         this.xlsxImport = xlsxImport;
         this.xlsxExport = xlsxExport;
         this.backup = backup;
         this.updates = updates;
+        this.dockerUpdates = dockerUpdates;
         this.books = books;
         this.repo = repo;
         this.guard = guard;
@@ -337,7 +339,7 @@ public class WebController {
         var response = ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore());
         var update = (Updates.Release) model.getAttribute("update");
         if (update == null) return response.body(Map.of());
-        boolean installable = update.installable();
+        boolean installable = dockerUpdates.enabled() || update.installable();
         return response.body(Map.of("version", update.version(), "url", installable ? "/about" : update.url(),
                 "external", !installable, "title", I18n.t("update.available", update.version())));
     }
@@ -354,6 +356,18 @@ public class WebController {
     public void installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version,
                               HttpServletResponse response) throws java.io.IOException {
         requireAdmin(uid);
+        if (dockerUpdates.enabled()) {
+            Updates.Release release = updates.available();
+            if (release == null || !release.version().equals(version))
+                throw Fail.badRequest("update.dockerFailed");
+            try {
+                response.setHeader("X-Update-Request", dockerUpdates.request(version));
+                response.setStatus(HttpServletResponse.SC_ACCEPTED);
+                return;
+            } catch (java.io.IOException e) {
+                throw Fail.badRequest("update.dockerFailed");
+            }
+        }
         try {
             updates.prepareInstall(version);
         } catch (InterruptedException e) {
