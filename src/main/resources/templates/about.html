@@ -7,15 +7,17 @@
   <th:block th:replace="~{base :: settingsHead('about')}"></th:block>
   <div th:if="${currentUser.isAdmin()}" class="form">
     <div class="full">
-      <label class="radio">
-        <input autocomplete="off" type="checkbox" name="checkUpdates" value="true"
-               th:checked="${automaticUpdateState != 'off'}" onchange="saveUpdateCheck(this)">
-        <span th:text="#{update.checkAutomatically}">Автоматически проверять обновления</span>
-      </label>
-      <form method="post" action="/about/update-check-now"
-            onsubmit="var button = this.querySelector('button'); button.disabled = true; button.textContent = button.dataset.wait">
-        <button class="btn" type="submit" th:text="#{update.checkNow}" th:data-wait="#{update.unknown}"></button>
-      </form>
+      <div class="inline update-check-actions">
+        <label class="radio">
+          <input autocomplete="off" type="checkbox" name="checkUpdates" value="true"
+                 th:checked="${automaticUpdateState != 'off'}" onchange="saveUpdateCheck(this)">
+          <span th:text="#{update.checkAutomatically}">Автоматически проверять обновления</span>
+        </label>
+        <form method="post" action="/about/update-check-now"
+              onsubmit="var button = this.querySelector('button'); button.disabled = true; button.textContent = button.dataset.wait">
+          <button class="btn" type="submit" th:text="#{update.checkNow}" th:data-wait="#{update.unknown}"></button>
+        </form>
+      </div>
       <p class="error" role="alert" th:if="${manualUpdateState == 'failed'}" th:text="#{update.failed}"></p>
       <p class="error" id="update-check-error" role="alert" hidden th:text="#{update.checkSaveFailed}"></p>
     </div>
