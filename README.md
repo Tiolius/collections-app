@@ -70,12 +70,12 @@ To change the external port, change the first number in `docker-compose.yml` (`"
 and open the new port in your browser. The Ubuntu updater expects port 47321.
 
 ### Publishing on the internet
-Now the application is available only from this computer (`127.0.0.1:47321` in `docker-compose.yml`).
-For access from the internet:
-- put an HTTPS proxy in front of the application (for example, Caddy or nginx with a Let's Encrypt certificate) — without HTTPS passwords are sent in the clear;
-- in `docker-compose.yml` add `environment:` to the service with `COOKIE_SECURE=true` (login cookie over HTTPS only)
-  and `FORWARD_HEADERS=native` (the real client address from the proxy — for protection against password guessing);
-- open the application only through the proxy, do not expose port 47321.
+
+By default, Collections App is available only on the server at `127.0.0.1:47321`. To access it through your own domain, follow these three steps.
+
+1. **Set up your domain and HTTPS.** Point your domain to the server's IP address. Configure Caddy or nginx to accept HTTPS requests for your domain and forward them to the app at `127.0.0.1:47321`. HTTPS protects your password when you sign in.
+2. **Configure the app.** In `docker-compose.yml`, add `COOKIE_SECURE: "true"` and `FORWARD_HEADERS: "native"` to the `environment` section of the `web` service. The first setting sends the login cookie only over HTTPS. The second lets the app see the visitor's IP address behind the proxy. Run `docker compose up -d` to apply the changes.
+3. **Open the site using your domain.** Open ports `80` and `443` for Caddy or nginx. Keep the app's port `47321` accessible only on the server.
 
 ---
 
