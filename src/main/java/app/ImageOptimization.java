@@ -77,7 +77,8 @@ class ImageOptimization {
             for (String hash : hashes) {
                 try {
                     byte[] original = files.read(new ImageFiles.Pic(hash, JPEG));
-                    byte[] smaller = original == null ? null : shrink(original);
+                    if (original == null) throw new IOException("Image file is missing");
+                    byte[] smaller = shrink(original);
                     if (smaller != null) {
                         long saved;
                         if (apply) {
@@ -130,7 +131,10 @@ class ImageOptimization {
                 if ("225".equals(app.getAttribute("MarkerTag")) && app.getUserObject() instanceof byte[] data
                         && data.length >= 6 && data[0] == 'E' && data[1] == 'x' && data[2] == 'i'
                         && data[3] == 'f' && data[4] == 0 && data[5] == 0) {
-                    target.getElementsByTagName("markerSequence").item(0).appendChild(app.cloneNode(true));
+                    var copy = new IIOMetadataNode("unknown");
+                    copy.setAttribute("MarkerTag", app.getAttribute("MarkerTag"));
+                    copy.setUserObject(data.clone());
+                    target.getElementsByTagName("markerSequence").item(0).appendChild(copy);
                     break;
                 }
             }
@@ -141,6 +145,8 @@ class ImageOptimization {
                 writer.write(null, new IIOImage(scaled, null, metadata), params);
             }
             return bytes.size() < original.length ? bytes.toByteArray() : null;
+        } catch (RuntimeException e) {
+            throw new IOException("Could not decode or encode the JPEG", e);
         } finally {
             reader.dispose();
             writer.dispose();

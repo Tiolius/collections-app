@@ -34,11 +34,14 @@ class PagesTest extends DbTest {
         long uid = newUser(), other = newUser();
         long cid = newCollection(uid, "Own shelf", "Книги");
         long item = newItem(uid, cid, form("Book"));
+        long brokenItem = newItem(uid, cid, form("Broken JPEG"));
         long otherId = newCollection(other, "Other shelf", "Книги");
         byte[] large = picture("jpeg", 2200), shared = picture("jpeg", 2400);
         imageFiles.setCollection(cid, large);
         imageFiles.setCollection(otherId, shared);
         imageFiles.setItem(item, List.of(large, shared, picture("png", 2200), picture("gif", 2200), picture("jpeg", 1600)));
+        imageFiles.setItem(brokenItem, List.of(new byte[]{(byte) 0xff, (byte) 0xd8, (byte) 0xff}));
+        var broken = imageFiles.item(brokenItem);
         var originals = imageFiles.item(item);
         assertThat(page(uid, "/cache")).contains("/cache/optimize/estimate").doesNotContain("/cache/optimize/apply");
         mvc.perform(post("/cache/optimize/estimate").session(login(uid))).andExpect(status().is3xxRedirection());
@@ -47,6 +50,7 @@ class PagesTest extends DbTest {
         waitForOptimization(job);
         assertThat(job.state).isEqualTo("ready");
         assertThat(job.count).isEqualTo(1);
+        assertThat(job.skipped).isEqualTo(1);
         assertThat(job.saved).isPositive();
         assertThat(imageFiles.item(item)).isEqualTo(originals);
         assertThat(page(uid, "/cache")).contains("/cache/optimize/apply", job.id);
@@ -66,6 +70,25 @@ class PagesTest extends DbTest {
         assertThat(result.length).isLessThan(large.length);
         assertThat(ImageIO.read(new ByteArrayInputStream(result)).getWidth()).isEqualTo(1600);
         assertThat(imageFiles.read(originals.getFirst())).isNull();
+        assertThat(imageFiles.item(brokenItem)).isEqualTo(broken);
+    }
+
+    @Test
+    void jpegOptimizationPreservesExifOrientation() throws Exception {
+        // A little-endian EXIF IFD with orientation 6 (rotate 90 degrees clockwise).
+        var hex = java.util.HexFormat.of();
+        String exif = "ffe1002245786966000049492a0008000000010012010300010000000600000000000000";
+        byte[] jpeg = picture("jpeg", 2200);
+        var source = new ByteArrayOutputStream();
+        int afterJfif = 4 + (Byte.toUnsignedInt(jpeg[4]) << 8) + Byte.toUnsignedInt(jpeg[5]);
+        source.write(jpeg, 0, afterJfif);
+        source.write(hex.parseHex(exif));
+        source.write(jpeg, afterJfif, jpeg.length - afterJfif);
+
+        byte[] result = ImageOptimization.shrink(source.toByteArray());
+        assertThat(result).isNotNull();
+        assertThat(hex.formatHex(result)).contains(exif);
+        assertThat(ImageIO.read(new ByteArrayInputStream(result)).getWidth()).isEqualTo(1600);
     }
 
     private static void waitForOptimization(ImageOptimization.Job job) throws InterruptedException {
