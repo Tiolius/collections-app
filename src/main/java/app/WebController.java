@@ -362,7 +362,7 @@ public class WebController {
         var response = ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore());
         var update = (Updates.Release) model.getAttribute("update");
         if (update == null) return response.body(Map.of());
-        boolean installable = dockerUpdates.enabled() || update.installable();
+        boolean installable = dockerUpdates.enabled();
         return response.body(Map.of("version", update.version(), "url", installable ? "/about" : update.url(),
                 "external", !installable, "title", I18n.t("update.available", update.version())));
     }
@@ -376,35 +376,15 @@ public class WebController {
     }
 
     @PostMapping("/about/update")
-    public void installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version,
-                              HttpServletResponse response) throws java.io.IOException {
+    public ResponseEntity<Void> installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version) {
         requireAdmin(uid);
-        if (dockerUpdates.enabled()) {
-            Updates.Release release = updates.available();
-            if (release == null || !release.version().equals(version))
-                throw Fail.badRequest("update.dockerFailed");
-            try {
-                response.setHeader("X-Update-Request", dockerUpdates.request(version));
-                response.setStatus(HttpServletResponse.SC_ACCEPTED);
-                return;
-            } catch (java.io.IOException e) {
-                throw Fail.badRequest("update.dockerFailed");
-            }
-        }
+        Updates.Release release = updates.available();
+        if (!dockerUpdates.enabled() || release == null || !release.version().equals(version))
+            throw Fail.badRequest("update.dockerFailed");
         try {
-            updates.prepareInstall(version);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw Fail.badRequest("update.installFailed");
+            return ResponseEntity.accepted().header("X-Update-Request", dockerUpdates.request(version)).build();
         } catch (java.io.IOException e) {
-            throw Fail.badRequest("update.installFailed");
-        }
-        try {
-            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-            response.flushBuffer();
-        } finally {
-            // Spring's JVM shutdown hook closes the database before the helper can replace the image.
-            Thread.ofPlatform().name("update-shutdown").start(() -> System.exit(0));
+            throw Fail.badRequest("update.dockerFailed");
         }
     }
 

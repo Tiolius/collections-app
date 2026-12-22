@@ -1,0 +1,78 @@
+name: Build and release Docker app
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run application tests
+        run: mvn -B test
+      - name: Read the application version
+        id: version
+        run: |
+          version=$(python3 -c 'from xml.etree import ElementTree as ET; print(ET.parse("pom.xml").findtext("{*}version"))')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and verify the Docker image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker build --tag collections-app:test .
+          container=$(docker run -d -p 127.0.0.1::8000 collections-app:test)
+          trap 'docker logs "$container"; docker rm -fv "$container"' EXIT
+          address=$(docker port "$container" 8000/tcp)
+          for attempt in {1..30}; do
+            if page=$(curl -fsS --max-time 3 "http://$address/login") &&
+                grep -Fq "<meta name=\"collections-version\" content=\"$VERSION\">" <<< "$page"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Docker container did not serve version $VERSION" >&2
+          exit 1
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Tiolius/collections-app'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: stable-release-publication
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.verify.outputs.version }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Publish the stable source release
+        run: |
+          tip=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$tip" != "$COMMIT" ]]; then
+            echo "A newer commit is already on main."
+            exit 0
+          fi
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag is already published."
+            exit 0
+          fi
+          gh release create "$tag" --target "$COMMIT" --title "Collections App $VERSION" --latest --generate-notes

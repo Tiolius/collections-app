@@ -55,7 +55,7 @@ class AboutUpdateTest extends DbTest {
         session.setAttribute("uid", uid);
         session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
         when(dockerUpdates.enabled()).thenReturn(true);
-        var release = new Updates.Release("2.0.0", "https://example.org/release", null);
+        var release = new Updates.Release("2.0.0", "https://example.org/release");
         when(updates.available()).thenReturn(release);
         when(updates.state()).thenReturn("available");
         when(updates.latest()).thenReturn(release);
@@ -108,7 +108,7 @@ class AboutUpdateTest extends DbTest {
                 .andExpect(jsonPath("$.url").value(release.url())).andExpect(jsonPath("$.external").value(true))
                 .andExpect(jsonPath("$.title").isNotEmpty());
 
-        when(release.installable()).thenReturn(true);
+        when(dockerUpdates.enabled()).thenReturn(true);
         mvc.perform(get("/about/update-indicator").session(session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.url").value("/about"))
                 .andExpect(jsonPath("$.external").value(false));
@@ -174,17 +174,17 @@ class AboutUpdateTest extends DbTest {
         when(updates.latest()).thenReturn(release);
         when(updates.state()).thenReturn("available");
         String install = lang.equals("ru") ? "Установить 2.0.0 и перезапустить" : "Install 2.0.0 and restart";
-        String manual = lang.equals("ru") ? "Скачать 2.0.0" : "Download 2.0.0";
+        String manual = lang.equals("ru") ? "Примечания к версии 2.0.0" : "Release notes for 2.0.0";
         for (boolean admin : new boolean[]{false, true}) {
             if (admin) jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
-            for (boolean portable : new boolean[]{false, true}) {
-                when(release.installable()).thenReturn(portable);
+            for (boolean updaterEnabled : new boolean[]{false, true}) {
+                when(dockerUpdates.enabled()).thenReturn(updaterEnabled);
                 String html = mvc.perform(get("/about").session(session).cookie(new Cookie("lang", lang)))
                         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                 String card = html.substring(html.indexOf("id=\"f-version\""), html.indexOf("</main>"));
                 assertThat(card).containsOnlyOnce(lang.equals("ru") ? ">Обновление<" : ">Update<");
-                assertThat(card).containsOnlyOnce(admin && portable ? install : manual);
-                if (admin && portable) assertThat(card).contains("action=\"/about/update\"").doesNotContain(release.url(), manual);
+                assertThat(card).containsOnlyOnce(admin && updaterEnabled ? install : manual);
+                if (admin && updaterEnabled) assertThat(card).contains("action=\"/about/update\"").doesNotContain(release.url(), manual);
                 else assertThat(card).contains(release.url()).doesNotContain("action=\"/about/update\"", install);
             }
             if (!admin) mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
@@ -205,11 +205,11 @@ class AboutUpdateTest extends DbTest {
                 lang.equals("ru") ? "Установлена последняя версия" : "You have the latest version");
         for (String state : new String[]{"unknown", "off", "failed", "available"}) {
             when(updates.state()).thenReturn(state);
-            var release = state.equals("available") ? null : new Updates.Release("1.0.0", "https://example.org/old", null);
+            var release = state.equals("available") ? null : new Updates.Release("1.0.0", "https://example.org/old");
             when(updates.latest()).thenReturn(release);
             assertRowHidden(session, lang);
         }
-        when(updates.latest()).thenReturn(new Updates.Release("2.0.0", "", null));
+        when(updates.latest()).thenReturn(new Updates.Release("2.0.0", ""));
         assertRowHidden(session, lang);
     }
 
