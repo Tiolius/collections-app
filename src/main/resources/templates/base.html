@@ -344,16 +344,26 @@
     // The bin shows the placeholder at once; on the server pictures change only on saving (fields image_N and remove=N)
     var v = { MAX: 5, slots: [], cur: 0 };
     function $(id) { return document.getElementById(id); }
+    var picture = $('d-pic'), image = picture.querySelector('img');
     function srcOf(s) { return s.chosen || (s.saved && !s.removed ? s.saved : null); }
     v.addEmptySlot = function () {
       if (v.slots.length < v.MAX && srcOf(v.slots[v.slots.length - 1])) v.slots.push({});
     };
     v.render = function () {
       var s = v.slots[v.cur], src = srcOf(s);
-      $('d-pic').hidden = !src;
+      picture.hidden = !src;
       $('d-noimg').hidden = !!src;
       $('d-tools').hidden = !src;
-      if (src) document.querySelector('#d-pic img').src = src;
+      if (src !== image.getAttribute('src')) {
+        // A separate element keeps the previous image out of view while the new one loads.
+        var nextImage = document.createElement('img');
+        nextImage.alt = '';
+        nextImage.style.visibility = 'hidden';
+        nextImage.addEventListener('load', function () { nextImage.style.visibility = ''; }, { once: true });
+        image.replaceWith(nextImage);
+        image = nextImage;
+        if (src) image.src = src;
+      }
       // a click opens only a saved picture; for a chosen, not yet saved file — nothing
       if (s.chosen) { $('d-pic').removeAttribute('href'); $('d-pic').removeAttribute('title'); }
       else if (src) { $('d-pic').href = src; $('d-pic').title = T.openFull; }
