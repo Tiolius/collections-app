@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a stable Collections App release and replace the local Compose container."""
 import json
+import logging
 import os
 import re
 import shutil
@@ -25,9 +26,9 @@ VERSION = r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}"
 HTTP = build_opener(ProxyHandler({}))
 
 
-def run(*args, capture=False):
+def run(*args, capture=False, timeout=1200):
     return subprocess.run(args, check=True, cwd=PROJECT, text=True,
-                          stdout=subprocess.PIPE if capture else None, timeout=1200).stdout
+                          stdout=subprocess.PIPE if capture else None, timeout=timeout).stdout
 
 
 def compose(*args):
@@ -125,10 +126,15 @@ def rollback(transaction):
     wait_for(transaction["old_version"])
 
 
-def recover():
+def finish_transaction():
     transaction = json.loads(JOURNAL.read_text())
     request_id = transaction["id"]
-    if STATUS.read_text().strip() != f"{request_id} done":
+    if STATUS.read_text().strip() == f"{request_id} done":
+        try:
+            run("docker", "builder", "prune", "--force", timeout=60)
+        except (subprocess.SubprocessError, OSError) as error:
+            logging.warning("Docker build cache cleanup failed after a successful update: %s", error)
+    else:
         rollback(transaction)
         state(request_id, "failed")
     REQUEST.unlink(missing_ok=True)
@@ -170,7 +176,7 @@ def install(request_id, version):
 
 def main():
     if JOURNAL.exists():
-        recover()
+        finish_transaction()
         return
     try:
         pending = request()
@@ -187,13 +193,12 @@ def main():
         install(request_id, version)
     except Exception:
         if JOURNAL.exists():
-            recover()
+            finish_transaction()
         else:
             state(request_id, "failed")
             REQUEST.unlink(missing_ok=True)
         raise
-    REQUEST.unlink(missing_ok=True)
-    JOURNAL.unlink()
+    finish_transaction()
 
 
 if __name__ == "__main__":
