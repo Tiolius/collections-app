@@ -8,6 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +26,60 @@ import org.springframework.test.web.servlet.MockMvc;
 class PagesTest extends DbTest {
 
     @Autowired MockMvc mvc;
+    @Autowired ImageFiles imageFiles;
+    @Autowired ImageOptimization imageOptimization;
+
+    @Test
+    void imageOptimizationEstimatesBeforeReplacingOnlyEligibleOwnedJpegs() throws Exception {
+        long uid = newUser(), other = newUser();
+        long cid = newCollection(uid, "Own shelf", "Книги");
+        long item = newItem(uid, cid, form("Book"));
+        long otherId = newCollection(other, "Other shelf", "Книги");
+        byte[] large = picture("jpeg", 2200), shared = picture("jpeg", 2400);
+        imageFiles.setCollection(cid, large);
+        imageFiles.setCollection(otherId, shared);
+        imageFiles.setItem(item, List.of(large, shared, picture("png", 2200), picture("gif", 2200), picture("jpeg", 1600)));
+        var originals = imageFiles.item(item);
+        assertThat(page(uid, "/cache")).contains("/cache/optimize/estimate").doesNotContain("/cache/optimize/apply");
+        mvc.perform(post("/cache/optimize/estimate").session(login(uid))).andExpect(status().is3xxRedirection());
+
+        var job = imageOptimization.job(uid);
+        waitForOptimization(job);
+        assertThat(job.state).isEqualTo("ready");
+        assertThat(job.count).isEqualTo(1);
+        assertThat(job.saved).isPositive();
+        assertThat(imageFiles.item(item)).isEqualTo(originals);
+        assertThat(page(uid, "/cache")).contains("/cache/optimize/apply", job.id);
+        mvc.perform(post("/cache/optimize/apply").session(login(other)).param("id", job.id))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/cache/optimize/apply").session(login(uid)).param("id", job.id))
+                .andExpect(status().is3xxRedirection());
+
+        waitForOptimization(job);
+        assertThat(job.state).isEqualTo("done");
+        assertThat(job.count).isEqualTo(1);
+        var updated = imageFiles.item(item);
+        assertThat(updated.subList(1, 5)).isEqualTo(originals.subList(1, 5));
+        assertThat(repo.collection(uid, cid).pic()).isEqualTo(updated.getFirst().hash());
+        assertThat(repo.collection(other, otherId).pic()).isEqualTo(originals.get(1).hash());
+        byte[] result = imageFiles.read(updated.getFirst());
+        assertThat(result.length).isLessThan(large.length);
+        assertThat(ImageIO.read(new ByteArrayInputStream(result)).getWidth()).isEqualTo(1600);
+        assertThat(imageFiles.read(originals.getFirst())).isNull();
+    }
+
+    private static void waitForOptimization(ImageOptimization.Job job) throws InterruptedException {
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+        while (job.active() && System.nanoTime() < deadline) Thread.sleep(20);
+        assertThat(job.active()).isFalse();
+    }
+
+    private static byte[] picture(String format, int width) throws Exception {
+        var image = new BufferedImage(width, 300, BufferedImage.TYPE_INT_RGB);
+        var bytes = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, format, bytes)).isTrue();
+        return bytes.toByteArray();
+    }
 
     /** Session of a signed-in user (as after signing in: id and password hash). */
     MockHttpSession login(long uid) {

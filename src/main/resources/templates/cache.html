@@ -5,6 +5,49 @@
 <header th:replace="~{base :: header}"></header>
 <main class="settings">
   <th:block th:replace="~{base :: settingsHead('cache')}"></th:block>
+  <h3 class="section" th:text="#{cache.optimizeTitle}">Оптимизация изображений</h3>
+  <div class="import-box">
+    <p th:text="#{cache.optimizeHint}"></p>
+    <div th:if="${optimization != null and optimization.active()}" id="image-optimization-job">
+      <p th:text="${optimization.state == 'estimating'} ? #{cache.optimizeEstimating} : #{cache.optimizeRunning}"></p>
+      <progress th:max="${optimization.total == 0 ? 1 : optimization.total}" th:value="${optimization.processed}"></progress>
+    </div>
+    <p class="ok" th:if="${optimization != null and optimization.state == 'ready'}"
+       th:text="#{cache.optimizeEstimate(${optimization.count}, ${#numbers.formatDecimal(optimization.saved / 1048576.0, 1, 2)})}"></p>
+    <p class="ok" th:if="${optimization != null and optimization.state == 'done'}"
+       th:text="#{cache.optimizeDone(${optimization.count}, ${#numbers.formatDecimal(optimization.saved / 1048576.0, 1, 2)})}"></p>
+    <p class="error" th:if="${optimization != null and optimization.state == 'failed'}" th:text="#{cache.optimizeFailed}"></p>
+    <p class="muted" th:if="${optimization != null and !optimization.active() and optimization.skipped > 0}"
+       th:text="#{cache.optimizeSkipped(${optimization.skipped})}"></p>
+    <form autocomplete="off" method="post" action="/cache/optimize/estimate"
+          th:unless="${optimization != null and optimization.active()}">
+      <button class="btn gray" th:text="${optimization == null} ? #{cache.optimize} : #{cache.optimizeEstimateAction}">Оптимизировать изображения</button>
+    </form>
+    <form autocomplete="off" method="post" action="/cache/optimize/apply"
+          th:if="${optimization != null and optimization.state == 'ready' and optimization.count > 0}"
+          th:data-confirm="#{cache.optimizeConfirm}" onsubmit="return appConfirm(event, this.dataset.confirm)">
+      <input autocomplete="off" type="hidden" name="id" th:value="${optimization.id}">
+      <button class="btn" th:text="#{cache.optimizeApply}">Применить оптимизацию</button>
+    </form>
+  </div>
+  <script th:if="${optimization != null and optimization.active()}">
+    (function () {
+      var bar = document.querySelector('#image-optimization-job progress');
+      async function tick() {
+        try {
+          var response = await fetch('/cache/optimize/status', {cache: 'no-store', redirect: 'error'});
+          if (response.ok) {
+            var status = await response.json();
+            if (!status.active) { location.reload(); return; }
+            bar.max = Math.max(status.total, 1);
+            bar.value = status.processed;
+          }
+        } catch (_) { /* Retry when the app is reachable again. */ }
+        setTimeout(tick, 1000);
+      }
+      setTimeout(tick, 1000);
+    })();
+  </script>
   <h3 class="section" th:text="#{cache.title}">Картинки коллекции</h3>
   <!-- Deleting in progress: progress is updated by a script from /cache/status, when done the page reloads -->
   <div class="import-box" id="cache-job" th:if="${job != null and job.active()}">
