@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +38,7 @@ class AboutUpdateTest extends DbTest {
     @MockitoBean DockerUpdates dockerUpdates;
 
     @Test
-    void openingSettingsRequestsAnUpdateCheckOnlyForAdministrators() throws Exception {
+    void openingSettingsDoesNotForceAnUpdateCheck() throws Exception {
         long uid = newUser();
         var session = new MockHttpSession();
         session.setAttribute("uid", uid);
@@ -45,7 +48,44 @@ class AboutUpdateTest extends DbTest {
 
         jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
         mvc.perform(get("/kinds").session(session)).andExpect(status().isOk());
-        verify(updates).checkFromSettings();
+        verify(updates).available();
+        verify(updates, never()).checkNow();
+    }
+
+    @Test
+    void manualCheckRequiresAnAdministratorAndWorksWithAutomaticChecksOff() throws Exception {
+        long uid = newUser();
+        var session = new MockHttpSession();
+        session.setAttribute("uid", uid);
+        session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
+        mvc.perform(post("/about/update-check-now").session(session)).andExpect(status().isForbidden());
+
+        jdbc.update("UPDATE users SET role='admin' WHERE id=?", uid);
+        when(updates.state()).thenReturn("off");
+        when(updates.checkNow()).thenReturn("available", "failed");
+        when(updates.latest()).thenReturn(new Updates.Release("2.0.0", "https://example.org/release"));
+        when(dockerUpdates.enabled()).thenReturn(true);
+
+        var result = mvc.perform(post("/about/update-check-now").session(session))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        assertThat(result.getResponse().getRedirectedUrl()).isEqualTo("/about");
+        String page = mvc.perform(get("/about").session(session).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("action=\"/about/update-check-now\"", "action=\"/about/update\"",
+                "onchange=\"saveUpdateCheck(this)\">", "value=\"2.0.0\"");
+
+        when(updates.availableRelease()).thenReturn(new Updates.Release("2.0.0", "https://example.org/release"));
+        when(dockerUpdates.request("2.0.0")).thenReturn("manual-update");
+        mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
+                .andExpect(status().isAccepted());
+
+        result = mvc.perform(post("/about/update-check-now").session(session))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        page = mvc.perform(get("/about").session(session).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).doesNotContain("action=\"/about/update\"");
+        assertThat(result.getFlashMap().get("manualUpdateState")).isEqualTo("failed");
+        verify(updates, never()).setEnabled(anyBoolean());
     }
 
     @Test
@@ -56,7 +96,7 @@ class AboutUpdateTest extends DbTest {
         session.setAttribute(WebController.SESSION_PW, repo.user(uid).passwordHash());
         when(dockerUpdates.enabled()).thenReturn(true);
         var release = new Updates.Release("2.0.0", "https://example.org/release");
-        when(updates.available()).thenReturn(release);
+        when(updates.availableRelease()).thenReturn(release);
         when(updates.state()).thenReturn("available");
         when(updates.latest()).thenReturn(release);
         mvc.perform(post("/about/update").session(session).param("version", "2.0.0"))
@@ -128,6 +168,27 @@ class AboutUpdateTest extends DbTest {
         } finally {
             jdbc.update("DELETE FROM app_settings WHERE id = 1");
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void manualChecksFetchFreshReleasesWithoutEnablingAutomaticChecks() throws Exception {
+        Repo settings = mock(Repo.class);
+        Http http = mock(Http.class);
+        var service = new Updates(http, settings);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "url", "https://example.org/latest");
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "current", "1.32.1");
+        java.net.http.HttpResponse<String> reply = mock(java.net.http.HttpResponse.class);
+        when(http.text("https://example.org/latest", "Accept", "application/vnd.github+json")).thenReturn(reply);
+        when(reply.statusCode()).thenReturn(200);
+        when(reply.body()).thenReturn("{\"tag_name\":\"v1.32.1\"}", "{\"tag_name\":\"v1.32.2\"}");
+
+        assertThat(service.checkNow()).isEqualTo("latest");
+        assertThat(service.checkNow()).isEqualTo("available");
+        assertThat(service.state()).isEqualTo("off");
+        assertThat(service.availableRelease().version()).isEqualTo("1.32.2");
+        verify(http, times(2)).text("https://example.org/latest", "Accept", "application/vnd.github+json");
+        verify(settings, never()).setCheckUpdates(anyBoolean());
     }
 
     @Test

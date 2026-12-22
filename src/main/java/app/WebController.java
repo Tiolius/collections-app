@@ -351,7 +351,9 @@ public class WebController {
         m.addAttribute("appAuthor", appAuthor);
         m.addAttribute("appEmail", appEmail);
         m.addAttribute("appBuildDate", appBuildDate);
-        m.addAttribute("updateState", updates.state());
+        String automaticUpdateState = updates.state();
+        m.addAttribute("automaticUpdateState", automaticUpdateState);
+        m.addAttribute("updateState", m.asMap().getOrDefault("manualUpdateState", automaticUpdateState));
         m.addAttribute("latestRelease", updates.latest());
         return "about";
     }
@@ -375,10 +377,18 @@ public class WebController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/about/update-check-now")
+    public String checkUpdateNow(@SessionAttribute("uid") long uid,
+                                 org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+        requireAdmin(uid);
+        redirect.addFlashAttribute("manualUpdateState", updates.checkNow());
+        return "redirect:/about";
+    }
+
     @PostMapping("/about/update")
     public ResponseEntity<Void> installUpdate(@SessionAttribute("uid") long uid, @RequestParam String version) {
         requireAdmin(uid);
-        Updates.Release release = updates.available();
+        Updates.Release release = updates.availableRelease();
         if (!dockerUpdates.enabled() || release == null || !release.version().equals(version))
             throw Fail.badRequest("update.dockerFailed");
         try {
@@ -1276,8 +1286,6 @@ public class WebController {
 
     @GetMapping("/kinds")
     public String kinds(@SessionAttribute("uid") long uid, Model m) {
-        if (m.getAttribute("currentUser") instanceof Repo.User user && user.isAdmin())
-            updates.checkFromSettings();
         m.addAttribute("kinds", repo.kinds(uid));
         m.addAttribute("fieldNames", Repo.FIELDS);
         return "kinds";
