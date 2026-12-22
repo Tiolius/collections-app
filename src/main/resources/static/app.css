@@ -510,6 +510,7 @@ table.items.fixed td.eye { overflow: visible; }
 .form .full.split { display: flex; justify-content: space-between; align-items: center; }  /* buttons at the edges of the form */
 .form .full.end { display: flex; justify-content: flex-end; }  /* button at the right edge of the form */
 .form .inline { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; }  /* field and button in one row */
+.update-check-actions > form { margin-inline-start: auto; }
 /* Fields — rounded; on focus a border of the accent colour and a soft ring */
 input[type=text], input[type=number], input[type=password], input[type=search], input[type=date], select {
     height: 36px; padding: 0 10px; border: 1px solid var(--input-border); border-radius: 9px; background: var(--input-bg);
