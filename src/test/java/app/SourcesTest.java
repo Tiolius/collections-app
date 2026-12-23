@@ -1,6 +1,11 @@
 package app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -94,6 +99,41 @@ class SourcesTest {
         assertThat(ImportSource.coverAndShots(job(true), "c", shots)).containsExactly("s1", "s2");
         assertThat(ImportSource.coverAndShots(job(true), "c", java.util.List.of())).containsExactly("c");
         assertThat(ImportSource.coverAndShots(job(false), "c", shots)).containsExactly("c", "s1", "s2");
+    }
+
+    @Test
+    void nintendoFindsTornaAsDlcWithoutPlatformOnlyForExactTitle() throws Exception {
+        ImportFetch fetch = mock(ImportFetch.class);
+        NintendoSource source = new NintendoSource(fetch);
+        var job = new ImageImport.Job(1, "c", ImageImport.NINTENDO, false, true, false, 1, null);
+        Entry item = mock(Entry.class);
+        when(item.name()).thenReturn("Xenoblade Chronicles 2: Torna - The Golden Country");
+        when(item.platform()).thenReturn("Nintendo Switch");
+
+        JsonNode games = json("""
+                {'response':{'docs':[{'title':'Xenoblade Chronicles 2','system_names_txt':['Nintendo Switch']}]}}
+                """);
+        JsonNode otherDlc = json("""
+                {'response':{'docs':[
+                    {'title':'Xenoblade Chronicles 2: Torna - The Golden Country','system_names_txt':['Nintendo Switch 2']},
+                    {'title':'Xenoblade Chronicles 2: Torna - The Golden Country Deluxe Edition'}
+                ]}}
+                """);
+        JsonNode torna = json("""
+                {'response':{'docs':[
+                    {'title':'Xenoblade Chronicles 2: Torna – The Golden Country','type':'DLC','excerpt':'Torna expansion'}
+                ]}}
+                """);
+        when(fetch.api(eq(source), eq(job), contains("fq=type:GAME&"))).thenReturn(games);
+        when(fetch.api(eq(source), eq(job), contains("fq=type:DLC&"))).thenReturn(otherDlc, torna);
+
+        assertThat(source.find(job, item, false, true)).isNull();
+        assertThat(source.find(job, item, false, true).description()).isEqualTo("Torna expansion");
+        var requests = inOrder(fetch);
+        requests.verify(fetch).api(eq(source), eq(job), contains("fq=type:GAME&"));
+        requests.verify(fetch).api(eq(source), eq(job), contains("fq=type:DLC&"));
+        requests.verify(fetch).api(eq(source), eq(job), contains("fq=type:GAME&"));
+        requests.verify(fetch).api(eq(source), eq(job), contains("fq=type:DLC&"));
     }
 
     @Test

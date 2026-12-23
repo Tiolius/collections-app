@@ -65,25 +65,17 @@ class NintendoSource extends ImportSource {
         return https(u, "www.nintendo.com") || under(url, site);
     }
 
-    /** Game from the catalogue: same name and same platform; null — not found. There is no Russian catalogue — searched in English. */
+    /** Search the English catalogue for a game first, then for DLC. */
     @Override
     Found find(ImageImport.Job job, Entry item, boolean wantImage, boolean wantDescription) throws Exception {
         String key = norm(item.name());
         if (key.isEmpty()) return null;
         // without punctuation: a colon etc. is part of the search query language
-        JsonNode res = api(job, searchUrl + "/en/select?fq=type:GAME&rows=30&wt=json&q=" + enc(Names.plain(item.name())));
-        if (res == null) return null;
+        String query = "&rows=30&wt=json&q=" + enc(Names.plain(item.name()));
         Set<String> wanted = Platforms.codes(item.platform());
-        JsonNode exact = null, loose = null;
-        for (JsonNode d : res.path("response").path("docs")) {
-            List<String> systems = new ArrayList<>();
-            for (JsonNode s : d.path("system_names_txt")) systems.add(s.asText(""));
-            if (!Platforms.same(wanted, systems)) continue;
-            String n = norm(d.path("title").asText(""));
-            if (exact == null && key.equals(n)) exact = d;
-            if (loose == null && looseKey(key).equals(looseKey(n))) loose = d;
-        }
-        JsonNode d = exact != null ? exact : loose;
+        String endpoint = searchUrl + "/en/select?fq=type:";
+        JsonNode d = bestMatch(api(job, endpoint + "GAME" + query), key, wanted, false);
+        if (d == null) d = bestMatch(api(job, endpoint + "DLC" + query), key, wanted, true);
         if (d == null) return null;
         List<byte[]> imgs = List.of();
         if (wantImage) {
@@ -99,6 +91,24 @@ class NintendoSource extends ImportSource {
             if (descr == null) descr = cleanDescription(d.path("excerpt").asText(""));
         }
         return new Found(imgs, descr);
+    }
+
+    private static JsonNode bestMatch(JsonNode response, String key, Set<String> wanted, boolean dlc) {
+        if (response == null) return null;
+        JsonNode loose = null;
+        for (JsonNode d : response.path("response").path("docs")) {
+            List<String> systems = new ArrayList<>();
+            for (JsonNode s : d.path("system_names_txt")) {
+                String system = s.asText("");
+                if (!system.isBlank()) systems.add(system);
+            }
+            boolean requireExact = dlc && systems.isEmpty();
+            if (!requireExact && !Platforms.same(wanted, systems)) continue;
+            String title = norm(d.path("title").asText(""));
+            if (key.equals(title)) return d;
+            if (!requireExact && loose == null && looseKey(key).equals(looseKey(title))) loose = d;
+        }
+        return loose;
     }
 
     /**
