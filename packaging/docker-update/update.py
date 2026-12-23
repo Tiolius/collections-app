@@ -131,6 +131,11 @@ def finish_transaction():
     request_id = transaction["id"]
     if STATUS.read_text().strip() == f"{request_id} done":
         try:
+            if BACKUP.exists():
+                shutil.rmtree(BACKUP)
+        except OSError as error:
+            logging.warning("Backup cleanup failed after a successful update: %s", error)
+        try:
             run("docker", "builder", "prune", "--force", timeout=60)
         except (subprocess.SubprocessError, OSError) as error:
             logging.warning("Docker build cache cleanup failed after a successful update: %s", error)
