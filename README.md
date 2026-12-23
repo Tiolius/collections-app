@@ -31,7 +31,7 @@ On the Docker host, install the update service once after manually checking out 
 sudo sh packaging/docker-update/install.sh
 ```
 
-As an administrator, open **Settings → About** to install an available stable release. GitHub Releases lists the source tags used by the updater. The service on the host builds it while the current container runs. It stops the container briefly to save a backup of the data and start the new version. If startup fails, it restores the previous image and data. The latest pre-update backup is in `/var/lib/collections-app-update/backup`. After successful startup, the service clears unused Docker build cache.
+As an administrator, open **Settings → About** to install an available stable release. GitHub Releases lists the source tags used by the updater. The service on the host builds it while the current container runs. It stops the container briefly to save a backup of the data and start the new version. If startup fails, it restores the previous image and data. The service stores the pre-update backup in `/var/lib/collections-app-update/backup`. After confirming the new version is running, it removes that backup and clears unused Docker build cache.
 
 For troubleshooting, use `sudo journalctl -u collections-app-update`. If you recreate the container manually, include `/var/lib/collections-app-update/compose.yml` as the last Compose file, in addition to the base file and your usual override.
 
@@ -108,7 +108,7 @@ docker compose up -d --build
 sudo sh packaging/docker-update/install.sh
 ```
 
-Администратор может установить доступный стабильный выпуск в **Настройки → О приложении**. В GitHub Releases публикуются теги исходного кода, из которых служба собирает обновления. Служба на сервере собирает его, пока текущий контейнер работает, затем останавливает контейнер для резервного копирования данных и запуска новой версии. При сбое запуска служба восстанавливает предыдущий образ и данные. Последняя копия перед обновлением хранится в `/var/lib/collections-app-update/backup`. После успешного запуска служба очищает неиспользуемый кэш сборки Docker.
+Администратор может установить доступный стабильный выпуск в **Настройки → О приложении**. В GitHub Releases публикуются теги исходного кода, из которых служба собирает обновления. Служба на сервере собирает его, пока текущий контейнер работает, затем останавливает контейнер для резервного копирования данных и запуска новой версии. При сбое запуска служба восстанавливает предыдущий образ и данные. Служба хранит копию перед обновлением в `/var/lib/collections-app-update/backup`. Когда новая версия подтверждает запуск, служба удаляет эту копию и очищает неиспользуемый кэш сборки Docker.
 
 Журнал службы доступен по команде `sudo journalctl -u collections-app-update`. При ручном пересоздании контейнера подключайте `/var/lib/collections-app-update/compose.yml` последним после основного файла Compose и обычного файла переопределений.
 
